@@ -1,0 +1,2528 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Black-out</title>
+<style>
+:root {
+  --bg: #f4f1ea; --kaart: #ffffff; --inkt: #1f2a2e; --zacht: #6b7478; --lijn: #e2ddd2;
+  --accent: #1f7a7a; --accent2: #165e5e; --amber: #f2b705; --rood: #d64545; --groen: #3f9b62;
+  --zon: #f2c14e; --wind: #5fa8d3; --zee: #2f78b0; --kern: #8e6cbf; --bat: #4caf7a; --h2: #3cc6c6; --gas: #9a8f84;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; }
+body { background: var(--bg); color: var(--inkt); font: 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+button { font: inherit; cursor: pointer; }
+.knop { background: var(--accent); color: #fff; border: 0; border-radius: 10px; padding: 12px 22px; font-weight: 600; font-size: 17px; }
+.knop:hover { background: var(--accent2); }
+.knop.licht { background: #fff; color: var(--accent); border: 2px solid var(--accent); }
+.knop.licht:hover { background: #eef6f6; }
+.klein { font-size: 13px; color: var(--zacht); }
+
+/* startscherm */
+#start { min-height: 100%; display: flex; align-items: center; justify-content: center; padding: 24px; }
+.startkaart { background: var(--kaart); border-radius: 20px; padding: 36px 44px; max-width: 560px; text-align: center; box-shadow: 0 8px 30px rgba(0,0,0,.06); }
+.startkaart h1 { font-size: 46px; margin: 8px 0 2px; letter-spacing: -1px; }
+.startkaart h2 { font-size: 20px; margin: 0 0 18px; font-weight: 500; color: var(--zacht); }
+.startkaart p { margin: 0 0 14px; }
+.startknoppen { display: flex; gap: 12px; justify-content: center; margin-top: 22px; flex-wrap: wrap; }
+
+/* spel */
+#spel { height: 100%; display: flex; flex-direction: column; }
+header { height: 54px; flex: none; display: flex; align-items: center; gap: 18px; padding: 0 18px; background: var(--kaart); border-bottom: 1px solid var(--lijn); }
+.logo { font-weight: 800; font-size: 20px; display: flex; align-items: center; gap: 6px; }
+.kop-gemeente { font-weight: 600; }
+.kop-jaar { font-size: 22px; font-weight: 800; color: var(--accent); }
+.kop-rest { margin-left: auto; display: flex; align-items: center; gap: 16px; }
+.bolts { display: flex; gap: 4px; align-items: center; }
+.bolt { width: 18px; height: 22px; }
+.bolt path { fill: #ddd6c8; }
+.bolt.vol path { fill: var(--rood); }
+.uitlegknop { background: none; border: 1px solid var(--lijn); border-radius: 8px; padding: 5px 12px; color: var(--inkt); }
+
+main { flex: 1; min-height: 0; display: grid; grid-template-columns: 370px 1fr; gap: 14px; padding: 14px; }
+aside { background: var(--kaart); border-radius: 14px; padding: 12px 14px; overflow-y: auto; min-height: 0; }
+aside h3 { margin: 6px 0 8px; font-size: 16px; }
+.groep { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--zacht); margin: 12px 0 4px; }
+.optie { display: grid; grid-template-columns: 10px 1fr auto; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--lijn); }
+.stip { width: 10px; height: 10px; border-radius: 50%; }
+.optie .naam { font-weight: 600; }
+.optie .nieuw { background: var(--amber); color: #3a2e00; font-size: 11px; border-radius: 6px; padding: 1px 6px; margin-left: 4px; font-weight: 700; }
+.optie .info { font-size: 12.5px; color: var(--zacht); }
+.optie .reden { font-size: 12px; color: var(--rood); }
+.koop { min-width: 92px; border: 2px solid var(--accent); background: #fff; color: var(--accent); border-radius: 9px; padding: 5px 8px; text-align: center; line-height: 1.15; font-weight: 700; }
+.koop small { display: block; font-weight: 500; font-size: 12px; color: var(--zacht); }
+.koop:hover:not(:disabled) { background: #eef6f6; }
+.koop:disabled { border-color: #d8d3c8; color: #b5afa3; cursor: not-allowed; }
+.koop:disabled small { color: #c4beb3; }
+.aanbouw { font-size: 12px; color: var(--accent2); }
+.ongedaan { margin-top: 10px; width: 100%; background: none; border: 1px dashed #c9c3b6; border-radius: 9px; padding: 7px; color: var(--zacht); }
+
+#dash { display: flex; flex-direction: column; gap: 12px; min-height: 0; min-width: 0; overflow-y: auto; }
+#dash > * { flex-shrink: 0; }
+#jaarkaart { background: var(--kaart); border-radius: 14px; padding: 12px 16px; display: flex; gap: 14px; align-items: center; }
+#jaarkaart .titel { font-weight: 700; font-size: 17px; }
+#jaarkaart .tekst { color: var(--inkt); }
+#jaarkaart .icoon { font-size: 28px; }
+
+#meters { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+.meter { background: var(--kaart); border-radius: 14px; padding: 10px 14px; min-width: 0; }
+.meter .label { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--zacht); }
+.meter .waarde { font-size: 22px; font-weight: 800; white-space: nowrap; }
+.meter .waarde.slecht { color: var(--rood); }
+.balk { position: relative; height: 8px; background: #eee9df; border-radius: 4px; margin: 5px 0 4px; overflow: hidden; }
+.balk .vul { position: absolute; left: 0; top: 0; bottom: 0; background: var(--accent); border-radius: 4px; }
+.balk .vul.warm { background: var(--amber); }
+.balk .vul.slecht { background: var(--rood); }
+.balk .grens { position: absolute; top: -2px; bottom: -2px; width: 3px; background: var(--inkt); cursor: help; }
+.balk .grens::after { content: ''; position: absolute; left: -6px; right: -6px; top: 0; bottom: 0; }
+.balk { overflow: visible; }
+.balk .vul { cursor: help; }
+.meter .sub { font-size: 12px; color: var(--zacht); }
+
+#dagen { flex: 1 0 330px; min-height: 330px; background: var(--kaart); border-radius: 14px; padding: 10px 14px; display: flex; flex-direction: column; }
+.paneelkop { display: flex; align-items: center; gap: 12px; }
+.dagenkop { display: flex; align-items: baseline; gap: 10px; flex: 1; min-width: 0; }
+.wissel { display: flex; border: 1px solid var(--lijn); border-radius: 9px; overflow: hidden; flex: none; }
+.wissel button { background: #fff; border: 0; padding: 5px 14px; color: var(--zacht); font-weight: 600; }
+.wissel button.aan { background: var(--accent); color: #fff; }
+.kaartvak { flex: 1; min-height: 200px; margin-top: 6px; position: relative; }
+.kaartvak canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.nieuws { margin: 2px 0 0; padding-left: 18px; font-size: 13.5px; columns: 2; column-gap: 28px; }
+.nieuws li { break-inside: avoid; }
+.dagenkop b { font-size: 15px; white-space: nowrap; }
+.dagrij { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 6px; }
+.dag { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.dag .dagnaam { font-weight: 600; font-size: 14px; }
+.dag .dagnaam.fout { color: var(--rood); }
+.dag canvas { flex: 1; min-height: 170px; width: 100%; display: block; }
+.dag .dagsub { font-size: 12px; color: var(--zacht); }
+.legenda { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--zacht); margin-top: 6px; }
+.legenda span { display: inline-flex; align-items: center; gap: 5px; }
+.legenda i { width: 12px; height: 10px; border-radius: 2px; display: inline-block; }
+
+#actie { background: var(--kaart); border-radius: 14px; padding: 12px 16px; display: flex; align-items: center; gap: 16px; min-height: 72px; position: sticky; bottom: 0; z-index: 4; box-shadow: 0 -6px 16px rgba(244,241,234,.9); }
+#actie .uitslag { flex: 1; min-width: 0; }
+#actie .kopregel { font-size: 18px; font-weight: 800; }
+#actie .kopregel.goed { color: var(--groen); }
+#actie .kopregel.fout { color: var(--rood); }
+#actie .details { font-size: 13px; color: var(--zacht); }
+#actie .knop { flex: none; }
+
+/* overlays */
+.overlay { position: fixed; inset: 0; background: rgba(31,42,46,.45); display: flex; align-items: center; justify-content: center; padding: 20px; z-index: 10; }
+.paneel { background: var(--kaart); border-radius: 18px; padding: 28px 34px; max-width: 640px; width: 100%; max-height: 92vh; overflow-y: auto; }
+.paneel h2 { margin: 0 0 8px; }
+.einde-score { font-size: 26px; font-weight: 800; margin: 6px 0 10px; }
+.einde-oorzaak { background: #fbeaea; color: #7d2323; border-radius: 10px; padding: 10px 14px; margin-bottom: 14px; }
+.mix { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 12px 0 18px; }
+.mix div { background: var(--bg); border-radius: 10px; padding: 8px 10px; font-size: 13px; }
+.mix b { display: block; font-size: 16px; }
+.kaartjes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 14px 0 20px; }
+.kaartjes div { background: var(--bg); border-radius: 12px; padding: 12px; font-size: 14px; }
+.kaartjes b { display: block; margin-bottom: 4px; }
+
+@media (max-width: 1200px) {
+  main { grid-template-columns: 320px 1fr; gap: 10px; padding: 10px; }
+  .meter .waarde { font-size: 19px; }
+  .meter .sub { font-size: 11.5px; }
+  #dash { gap: 10px; }
+}
+@media (max-height: 740px) {
+  #jaarkaart { padding: 8px 14px; }
+  .meter { padding: 8px 12px; }
+  #actie { min-height: 60px; padding: 8px 14px; }
+  .optie .uitl { display: none; }
+}
+
+/* keuze bij een gebeurtenis */
+.keuzes { display: flex; gap: 10px; margin-top: 8px; flex-wrap: wrap; }
+.keuze { flex: 1 1 220px; text-align: left; background: #fff; border: 2px solid var(--accent); border-radius: 10px; padding: 8px 12px; color: var(--inkt); }
+.keuze b { display: block; color: var(--accent2); }
+.keuze small { color: var(--zacht); font-size: 12.5px; }
+.keuze:hover:not(:disabled) { background: #eef6f6; }
+.keuze:disabled { border-color: #d8d3c8; opacity: .6; cursor: not-allowed; }
+.gekozen { margin-top: 6px; font-size: 13.5px; color: var(--accent2); }
+.knop:disabled { background: #b9c7c7; cursor: not-allowed; }
+@media (max-width: 1250px) { .kop-weth { display: none; } }
+
+/* tussenscherm met de gebeurtenis */
+.overlay.licht { background: rgba(31,42,46,.16); top: 54px; pointer-events: none; }
+.overlay.licht .paneel { pointer-events: auto; }
+@media (min-width: 901px) and (min-height: 521px) { .overlay.licht { justify-content: flex-start; padding-left: 28px; } .jaarpaneel { max-width: 470px; } }
+.jaarpaneel { max-width: 560px; text-align: center; padding: 26px 32px 28px; box-shadow: 0 18px 50px rgba(0,0,0,.18); }
+.jp-jaar { font-size: 15px; font-weight: 800; color: var(--accent); letter-spacing: .08em; }
+.jp-icoon { font-size: 44px; margin: 6px 0 2px; }
+.jaarpaneel h2 { font-size: 24px; margin: 4px 0 8px; }
+.jp-tekst { font-size: 16.5px; margin: 0 0 12px; }
+.jaarpaneel .keuzes { text-align: left; margin: 6px 0 12px; }
+.jaarpaneel .gekozen { margin: 4px 0 12px; }
+.jp-nieuws { text-align: left; display: inline-block; margin: 0 0 16px; padding-left: 20px; font-size: 14px; color: var(--zacht); }
+.jaarpaneel .knop { min-width: 220px; }
+
+/* begrippen en hint */
+.begrip { border-bottom: 1px dotted currentColor; cursor: help; }
+.hintstappen { margin: 6px 0 2px; padding-left: 20px; font-size: 13.5px; background: #eef6f6; border-radius: 8px; padding: 6px 10px 6px 28px; }
+.evtitel { margin-top: 4px; font-style: italic; }
+
+/* rekenvraag */
+.vraagbeloning { font-weight: 600; font-size: 12.5px; color: var(--accent2); background: #eef6f6; border-radius: 6px; padding: 1px 7px; margin-left: 6px; white-space: nowrap; }
+.voorkennis { background: #fff7e0; border-radius: 8px; padding: 6px 10px; font-size: 13.5px; margin: 4px 0 6px; }
+.vraaginvoer { display: flex; align-items: center; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.vraaginvoer input { font: inherit; width: 140px; padding: 7px 10px; border: 2px solid var(--lijn); border-radius: 8px; }
+.vraaginvoer input:focus { outline: none; border-color: var(--accent); }
+.knop.klein-knop { padding: 7px 14px; font-size: 15px; }
+.vraagfout { color: var(--rood); font-size: 13px; min-height: 0; }
+.goedtekst { color: var(--groen); }
+.fouttekst { color: var(--rood); }
+
+/* label bij een kleur */
+.hintregel { font-size: 12px; color: var(--accent2); margin-top: 6px; }
+.tipklein { position: fixed; z-index: 20; background: rgba(31,42,46,.95); color: #fff; border-radius: 8px; padding: 5px 10px; font-size: 13px; pointer-events: none; white-space: nowrap; max-width: min(420px, 92vw); }
+.tipklein:not(:has(i)) { white-space: pre-line; line-height: 1.45; }
+.tipklein i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+.tipklein span { color: #c9d3d6; }
+.dag .dagnaam, .dag .dagsub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* vergroot venster */
+canvas.klikbaar, #kaartcv { cursor: zoom-in; }
+.legenda .hint { color: var(--accent2); font-weight: 600; }
+.groot-paneel { background: var(--kaart); border-radius: 18px; padding: 16px 20px; width: min(1200px, 100%); display: flex; flex-direction: column; gap: 10px; }
+.groot-kop { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.groot-kop > div:first-child { flex: 1; min-width: 0; font-size: 17px; }
+.groot-kop .sluit { border: 1px solid var(--lijn); background: #fff; border-radius: 9px; width: 38px; height: 38px; font-size: 16px; }
+.groot-vak { position: relative; height: min(68vh, 620px); }
+.groot-vak canvas { width: 100%; height: 100%; display: block; }
+#groot .legenda .hint { display: none; }
+.tip { position: absolute; background: rgba(31,42,46,.94); color: #fff; border-radius: 10px; padding: 8px 12px; font-size: 13px; min-width: 170px; pointer-events: none; }
+.tip .tipkop { font-weight: 700; margin-bottom: 4px; }
+.tip div { display: flex; justify-content: space-between; gap: 14px; }
+.tip .rood b, .tip .rood span { color: #ff9b9b; }
+
+/* ---------- telefoon en kleine tablet ---------- */
+.meter { overflow: hidden; cursor: help; }
+.meter .label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 900px), (max-height: 520px) {
+  body { font-size: 14px; }
+  #spel { height: auto; min-height: 100%; }
+  header { height: auto; min-height: 46px; flex-wrap: wrap; gap: 4px 12px; padding: 6px 12px; position: sticky; top: 0; z-index: 6; }
+  .logo { font-size: 17px; white-space: nowrap; }
+  .kop-jaar { font-size: 19px; }
+  .kop-rest { gap: 8px; }
+  .kop-rest > .klein { display: none; }
+  .uitlegknop { padding: 3px 9px; font-size: 13px; }
+  main { display: flex; flex-direction: column; gap: 8px; padding: 8px; }
+  #dash { display: contents; }
+  #jaarkaart { order: 1; padding: 8px 12px; gap: 10px; }
+  #jaarkaart .titel { font-size: 15px; }
+  #jaarkaart .icoon { font-size: 22px; }
+  #dagen { order: 2; flex: none; min-height: 0; padding: 8px 10px; }
+  #actie { order: 3; min-height: 0; padding: 10px 12px; flex-wrap: wrap; gap: 8px 12px; }
+  #actie .knop { padding: 10px 16px; font-size: 16px; margin-left: auto; }
+  #actie.bouwfase { position: sticky; bottom: 0; z-index: 5; box-shadow: 0 -4px 14px rgba(0,0,0,.08); }
+  #meters { order: 4; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .meter { padding: 8px 10px; }
+  .meter .waarde { font-size: 18px; }
+  .meter .sub { font-size: 11.5px; }
+  aside { order: 5; overflow: visible; padding: 10px 12px; }
+  .optie .uitl { display: block; }
+  .paneelkop { flex-wrap: wrap; gap: 6px; }
+  .dagenkop { flex-wrap: wrap; gap: 2px 8px; }
+  .dagenkop .klein { flex-basis: 100%; }
+  .kaartvak { flex: none; height: auto; min-height: 0; aspect-ratio: 46 / 18; max-height: 72vh; }
+  #actie.bouwfase .details { display: none; }
+  #actie .kopregel { font-size: 16px; }
+  .dagrij { flex: none; }
+  .dag canvas { flex: none; height: 170px; }
+  .nieuws { columns: 1; font-size: 13px; }
+  .legenda { font-size: 11.5px; gap: 2px 10px; }
+  .paneel { padding: 20px; }
+  .kaartjes, .mix { grid-template-columns: 1fr; }
+  .startkaart { padding: 24px 20px; }
+  .startkaart h1 { font-size: 36px; }
+}
+@media (max-width: 600px) {
+  .kaartvak { aspect-ratio: 3 / 2; }
+  .dagrij { grid-template-columns: 1fr; gap: 12px; }
+  .dag canvas { height: 160px; }
+}
+
+@media (max-width: 900px), (max-height: 520px) {
+  .groot-paneel { padding: 12px; }
+  .groot-kop > div:first-child { flex: 1 1 calc(100% - 60px); font-size: 15px; }
+  .groot-kop .sluit { order: 2; }
+  .groot-kop .wissel { order: 3; flex-basis: 100%; }
+  .groot-kop .wissel button { flex: 1; }
+  .groot-vak { height: min(62vh, 460px); }
+  .overlay { padding: 8px; }
+}
+
+/* eindrapport */
+.paneel.rapport { max-width: 980px; }
+.rapportkop { display: flex; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.rapportkop > div:first-child { flex: 1; }
+.rapportknoppen { display: flex; gap: 10px; }
+.rapportknoppen .knop { padding: 9px 16px; font-size: 15px; }
+.tegels { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 4px 0 10px; }
+.tegels div { background: var(--bg); border-radius: 10px; padding: 8px 12px; }
+.tegels span { display: block; font-size: 12px; color: var(--zacht); }
+.tegels b { font-size: 20px; }
+.stijl { font-weight: 600; margin: 6px 0 12px; }
+.rapport h3 { margin: 16px 0 6px; font-size: 15px; }
+.rapportgrafiek { width: 100%; height: 240px; display: block; }
+.rapportgrafiek.klein { height: 170px; }
+.rapportkolommen { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+.catrij { display: grid; grid-template-columns: 150px 1fr 64px; gap: 8px; align-items: center; font-size: 13.5px; margin: 5px 0; }
+.catrij b { text-align: right; }
+.catbalk { height: 10px; background: #eee9df; border-radius: 5px; overflow: hidden; }
+.catbalk i { display: block; height: 100%; }
+.tijdlijn { list-style: none; padding: 0; margin: 0; font-size: 13.5px; max-height: 260px; overflow-y: auto; }
+.tijdlijn li { padding: 4px 0 4px 10px; border-left: 3px solid var(--lijn); margin-bottom: 2px; }
+.tijdlijn li b { display: inline-block; min-width: 40px; }
+.tijdlijn li.tl-keuze { border-left-color: var(--accent); }
+.tijdlijn li.blackout { border-left-color: var(--rood); color: #7d2323; }
+.reflectie { background: #eef6f6; border-radius: 10px; padding: 10px 14px; margin: 16px 0 8px; }
+@media (max-width: 700px) {
+  .tegels { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rapportkolommen { grid-template-columns: 1fr; }
+  .catrij { grid-template-columns: 110px 1fr 56px; }
+}
+@media print {
+  body { background: #fff; }
+  #start, #spel, #uitleg, #groot, #tipklein { display: none !important; }
+  #einde { position: static; background: none; padding: 0; display: block !important; }
+  #einde .paneel { max-height: none; overflow: visible; box-shadow: none; padding: 0; max-width: none; }
+  .rapportknoppen { display: none; }
+  .tijdlijn { max-height: none; overflow: visible; }
+}
+
+@media (max-width: 900px), (max-height: 520px) {
+  .overlay.licht { align-items: flex-end; padding-bottom: 12px; }
+  .jaarpaneel { padding: 16px 18px 18px; }
+  .jp-icoon { font-size: 32px; margin: 2px 0 0; }
+  .jaarpaneel h2 { font-size: 20px; }
+  .jp-tekst { font-size: 15px; }
+}
+
+</style>
+</head>
+<body>
+
+<div id="start">
+  <div class="startkaart">
+    <svg width="220" height="110" viewBox="0 0 220 110" aria-hidden="true">
+      <rect x="0" y="96" width="220" height="14" fill="#e2ddd2"/>
+      <rect x="18" y="58" width="34" height="38" fill="#c9c3b6"/><polygon points="14,60 35,40 56,60" fill="#a99f8f"/>
+      <rect x="60" y="44" width="28" height="52" fill="#b9b2a4"/>
+      <rect x="96" y="64" width="40" height="32" fill="#c9c3b6"/><polygon points="92,66 116,46 140,66" fill="#a99f8f"/>
+      <rect x="146" y="52" width="26" height="44" fill="#b9b2a4"/>
+      <line x1="196" y1="96" x2="196" y2="36" stroke="#8a9194" stroke-width="3"/>
+      <g transform="translate(196 36)"><line x1="0" y1="0" x2="0" y2="-24" stroke="#8a9194" stroke-width="3"/><line x1="0" y1="0" x2="20" y2="12" stroke="#8a9194" stroke-width="3"/><line x1="0" y1="0" x2="-20" y2="12" stroke="#8a9194" stroke-width="3"/></g>
+      <path d="M112 2 96 30h12l-6 22 22-30h-12l6-20z" fill="#f2b705"/>
+    </svg>
+    <h1>Black-out</h1>
+    <h2>Hoe lang houd jij het licht aan?</h2>
+    <p id="startnaam"></p>
+    <p>De gemeente groeit elk jaar en vraagt steeds meer stroom. Ruimte, geld en CO₂-ruimte groeien niet mee.</p>
+    <p>Bouw zon, wind, opslag en meer, en zorg dat er elk uur genoeg stroom is. Vroeg of laat gaat het mis. De vraag is: wanneer?</p>
+    <div class="startknoppen">
+      <button class="knop" id="nieuw">Start</button>
+      <button class="knop licht" id="verder" hidden>Verder spelen</button>
+      <button class="knop licht" id="startuitleg">Zo werkt het</button>
+    </div>
+    <p class="klein" id="beststart" style="margin-top:14px"></p>
+  </div>
+</div>
+
+<div id="spel" hidden>
+  <header>
+    <div class="logo"><svg width="16" height="20" viewBox="0 0 18 22"><path d="M11 0 1 13h6l-2 9 11-14h-6z" fill="#f2b705"/></svg>Black-out</div>
+    <div class="kop-gemeente" id="kop-gemeente"></div>
+    <div class="kop-jaar" id="kop-jaar"></div>
+    <div class="klein" id="kop-hh"></div>
+    <div class="klein kop-weth" id="kop-wethouder"></div>
+    <div class="kop-rest">
+      <span class="klein">Black-outs</span><div class="bolts" id="bolts"></div>
+      <button class="uitlegknop" id="opnieuwknop">Opnieuw beginnen</button>
+      <button class="uitlegknop" id="uitlegknop">Zo werkt het</button>
+    </div>
+  </header>
+  <main>
+    <aside id="bouw"></aside>
+    <section id="dash">
+      <div id="jaarkaart"></div>
+      <div id="meters"></div>
+      <div id="dagen">
+        <div class="paneelkop">
+          <div class="dagenkop" id="dagenkop"></div>
+          <div class="wissel" role="group" aria-label="Weergave">
+            <button id="wk-kaart">Kaart</button><button id="wk-dagen">Dagen</button>
+          </div>
+        </div>
+        <div class="kaartvak" id="kaartvak"><canvas id="kaartcv"></canvas></div>
+        <div class="dagrij" id="dagrij"></div>
+        <div class="legenda" id="leg-kaart" hidden>
+          <span><i style="background:#F0997B"></i>woningen</span><span><i style="background:#378ADD"></i>zonnepanelen</span>
+          <span><i style="background:#B4B2A9"></i>bedrijven</span><span><i style="background:#5F5E5A"></i>datacenter</span>
+          <span><i style="background:#888780"></i>gascentrale</span><span><i style="background:#AFA9EC"></i>kerncentrale</span>
+          <span><i style="background:#1D9E75"></i>batterij</span><span><i style="background:#5DCAA5"></i>waterstof</span>
+          <span><i style="background:#5F5E5A;height:2px"></i>hoogspanning</span><span><i style="background:#D85A30;height:2px"></i>verbinding buurland</span><span><i style="background:none;border-top:2px dashed #185FA5;height:0"></i>kabel wind op zee</span>
+        </div>
+        <div class="hintregel" id="hint-dagen">Beweeg over een kleur om te zien wat het is · klik om te vergroten</div>
+        <div class="legenda" id="leg-dagen" hidden>
+          <span><i style="background:#8e6cbf"></i>kern</span><span><i style="background:#5fa8d3"></i>wind</span>
+          <span><i style="background:#f2c14e"></i>zon</span><span><i style="background:#4caf7a"></i>batterij</span>
+          <span><i style="background:#3cc6c6"></i>waterstof</span><span><i style="background:#d08b5b"></i>import</span><span><i style="background:#9a8f84"></i>gas</span>
+          <span><i style="background:#d64545"></i>tekort</span><span><i style="background:#1f2a2e;height:3px"></i>vraag</span><span><i style="background:repeating-linear-gradient(135deg,#f2c14e 0 3px,#fff 3px 5px)"></i>gestreept = overschot</span><span><i style="background:#9a8f84;opacity:.35"></i>licht = reserve, niet nodig</span><span><i style="background:none;border-top:2px dashed #1f7a7a;height:0"></i>maximaal mogelijk</span><span><i style="background:none;border-top:2px dotted #b23a3a;height:0"></i>grens van het net</span>
+        </div>
+      </div>
+      <div id="actie"></div>
+    </section>
+  </main>
+</div>
+
+<div id="einde" class="overlay" hidden></div>
+<div id="jaaroverlay" class="overlay licht" hidden><div class="paneel jaarpaneel" id="jaarpaneel"></div></div>
+
+<div id="opnieuwvraag" class="overlay" hidden>
+  <div class="paneel" style="max-width:420px">
+    <h2>Opnieuw beginnen?</h2>
+    <p>Je huidige spel gaat verloren. Je begint weer in 2026, met dezelfde gemeente en wethouder.</p>
+    <div class="startknoppen" style="justify-content:flex-start"><button class="knop" id="opnieuw-ja">Ja, opnieuw</button><button class="knop licht" id="opnieuw-nee">Nee, verder spelen</button></div>
+  </div>
+</div>
+<div id="tipklein" class="tipklein" hidden></div>
+
+<div id="groot" class="overlay" hidden>
+  <div class="groot-paneel">
+    <div class="groot-kop">
+      <div><b id="groot-titel"></b> <span id="groot-sub" class="klein"></span></div>
+      <div class="wissel" id="groot-dagen"><button data-dag="zomer">Zomer</button><button data-dag="winter">Winter</button><button data-dag="windstil">Windstil</button></div>
+      <button class="sluit" id="groot-sluit" aria-label="Sluiten">✕</button>
+    </div>
+    <div class="groot-vak"><canvas id="grootcv"></canvas><div class="tip" id="groot-tip" hidden></div></div>
+    <div class="legenda" id="groot-leg"></div>
+  </div>
+</div>
+
+<div id="uitleg" class="overlay" hidden>
+  <div class="paneel">
+    <h2>Zo werkt het</h2>
+    <div class="kaartjes">
+      <div><b>1. Nieuw jaar</b>De gemeente groeit en er gebeurt iets: warmtepompen, een datacenter, een strenge winter…</div>
+      <div><b>2. Bouwen</b>Koop zon, wind, opslag of netverzwaring van je budget. Sommige dingen hebben bouwtijd.</div>
+      <div><b>3. Spelen</b>Het spel rekent drie typedagen uur voor uur door. Is er een uur te weinig stroom? Black-out.</div>
+    </div>
+    <p><b>Game over</b> bij de derde black-out, als je CO₂-uitstoot meer dan twee keer de grens is, of als je schuld groter wordt dan een jaarbudget.</p>
+    <p><b>Let op het verschil:</b> <i>vermogen</i> (MW) is hoeveel energie per seconde; <i>energie</i> (MWh) is hoeveel in totaal. Een batterij heeft allebei: vermogen (hoe snel) en capaciteit (hoeveel).</p>
+    <p class="klein">De diagrammen tijdens het bouwen zijn een verwachting bij normaal weer. Het echte weer verschilt per jaar.</p>
+    <div class="startknoppen" style="justify-content:flex-start"><button class="knop" id="sluituitleg">Begrepen</button></div>
+  </div>
+</div>
+
+<script id="engine">
+const Engine = (function () {
+  'use strict';
+
+  // ---------- hulpfuncties ----------
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function rngVoor(seed, jaar, stroom) {
+    return mulberry32((seed * 7919 + jaar * 104729 + stroom * 15485863) >>> 0);
+  }
+  const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+  function normaliseer(arr) {
+    const m = arr.reduce((a, b) => a + b, 0) / arr.length;
+    return arr.map(x => x / m);
+  }
+
+  // ---------- vaste gegevens ----------
+  const START = 2026;
+  const HH0 = 20000;
+
+  const P = {
+    kWhPerHH: 5000,          // huishoudens + bedrijven samen, kWh per jaar per huishouden
+    seizoen: { zomer: 0.92, winter: 1.08, windstil: 1.12 },
+    wpKW: { zomer: 0.08, winter: 0.5, windstil: 1.0 },   // gemiddeld elektrisch vermogen per warmtepomp
+    evKW: 0.25,              // gemiddeld laadvermogen per auto (6 kWh per dag)
+    gewicht: { zomer: 150, winter: 185, windstil: 30 },    // dagen per jaar
+    inkomenPerHH: 0.0006,    // M€ jaarbudget per huishouden (20 000 hh -> 12 M€)
+    gasPrijs: 0.04,          // M€ per GWh brandstof
+    kernPrijs: 0.03,
+    importPrijs: 0.07,       // M€ per GWh geïmporteerde stroom
+    importWindstil: 0.4,     // op windstille dagen kunnen de buren maar 40 % leveren        // M€ per GWh uit kern (uranium + bediening)
+    exportPrijs: 0.02,       // M€ per GWh verkocht overschot
+    co2PerMWh: 0.4,          // ton CO2 per MWh uit gas
+    boetePerTon: 0.0001,     // M€ per ton boven de grens (100 euro), stijgt elk jaar
+    batRendement: 0.9,
+    h2Keten: 0.7 * 0.9,      // elektrolyse x opslag
+    h2Terug: 0.5,            // waterstof -> stroom
+    blackoutDrempel: 0.01,   // tekort groter dan 1 % van de vraag in een uur
+    maxBlackouts: 3,
+  };
+
+  const PROFIEL = {
+    basis: normaliseer([0.70, 0.65, 0.62, 0.61, 0.62, 0.68, 0.85, 1.05, 1.10, 1.05, 1.02, 1.02,
+      1.00, 0.98, 0.97, 1.00, 1.08, 1.25, 1.35, 1.30, 1.20, 1.08, 0.92, 0.78]),
+    warmte: normaliseer([0.90, 0.85, 0.85, 0.85, 0.90, 1.00, 1.30, 1.40, 1.20, 1.00, 0.90, 0.85,
+      0.80, 0.80, 0.85, 0.95, 1.10, 1.25, 1.30, 1.25, 1.15, 1.05, 1.00, 0.95]),
+    evDom: normaliseer([0.30, 0.20, 0.10, 0.05, 0.05, 0.05, 0.10, 0.20, 0.30, 0.30, 0.30, 0.30,
+      0.30, 0.30, 0.30, 0.40, 0.80, 1.60, 2.40, 2.60, 2.40, 2.00, 1.40, 0.80]),
+    evSlim: normaliseer([1.60, 1.60, 1.50, 1.40, 1.20, 1.00, 0.60, 0.40, 0.60, 0.90, 1.10, 1.20,
+      1.20, 1.20, 1.10, 0.90, 0.60, 0.40, 0.40, 0.50, 0.70, 1.00, 1.30, 1.50]),
+    vlak: new Array(24).fill(1),
+    dag: normaliseer([0.3, 0.3, 0.3, 0.3, 0.3, 0.4, 0.8, 1.4, 1.6, 1.6, 1.6, 1.6,
+      1.6, 1.6, 1.6, 1.6, 1.5, 1.2, 0.8, 0.5, 0.4, 0.3, 0.3, 0.3]),
+    nacht: normaliseer([1.8, 1.8, 1.8, 1.7, 1.5, 1.2, 0.8, 0.5, 0.6, 0.8, 0.9, 0.9,
+      0.9, 0.9, 0.8, 0.6, 0.5, 0.5, 0.6, 0.8, 1.1, 1.4, 1.6, 1.8]),
+  };
+
+  const DAGEN = [
+    { id: 'zomer', naam: 'Zonnige zomerdag', kort: 'Zomerdag' },
+    { id: 'winter', naam: 'Gewone winterdag', kort: 'Winterdag' },
+    { id: 'windstil', naam: 'Windstille, koude winterdag', kort: 'Windstil & koud' },
+  ];
+
+  // zon: zonsopkomst, zonsondergang, piek-capaciteitsfactor (gemiddeld, spreiding)
+  const ZON = {
+    zomer: { op: 5, onder: 21, piek: 0.55, spr: 0.10 },
+    winter: { op: 8.5, onder: 16.5, piek: 0.22, spr: 0.08 },
+    windstil: { op: 8.5, onder: 16.5, piek: 0.16, spr: 0.03 },
+  };
+  // wind op land: gemiddelde capaciteitsfactor en spreiding
+  const WIND = {
+    zomer: { m: 0.18, spr: 0.07 },
+    winter: { m: 0.38, spr: 0.12 },
+    windstil: { m: 0.035, spr: 0.015 },
+  };
+
+  // ---------- weer ----------
+  function maakWeer(seed, jaar, verwacht) {
+    const weer = {};
+    DAGEN.forEach((d, i) => {
+      const r = rngVoor(seed, jaar, 10 + i);
+      const z = ZON[d.id], w = WIND[d.id];
+      const zonPiek = verwacht ? z.piek : clamp(z.piek + (r() * 2 - 1) * z.spr, 0.03, 0.8);
+      const windM = verwacht ? w.m : clamp(w.m + (r() * 2 - 1) * w.spr, 0.005, 0.7);
+      const zon = [], wind = [], zee = [];
+      let ar = 0;
+      for (let h = 0; h < 24; h++) {
+        const t = h + 0.5;
+        zon.push(t > z.op && t < z.onder ? zonPiek * Math.sin(Math.PI * (t - z.op) / (z.onder - z.op)) : 0);
+        ar = verwacht ? 0 : 0.75 * ar + 0.25 * (r() * 2 - 1) * 2.2;
+        // dagritme: overdag meer wind dan 's nachts (sterker in de zomer)
+        const ritme = 1 + ({ zomer: 0.35, winter: 0.12, windstil: 0.2 }[d.id]) * Math.sin(2 * Math.PI * (h - 9) / 24);
+        let f = windM * ritme * (1 + 0.6 * ar);
+        if (d.id === 'windstil' && h >= 15) f *= 0.5;          // de avond is het stilst
+        f = clamp(f, 0, 0.95);
+        wind.push(f);
+        zee.push(clamp(f * 1.35 + 0.03, 0, 0.95));
+      }
+      weer[d.id] = { zon, wind, zee, zonPiek, windM };
+    });
+    return weer;
+  }
+
+  // ---------- bouwopties ----------
+  // kosten in M€. bouwtijd in jaren (0 = direct klaar).
+  const OPTIES = [
+    {
+      id: 'zon', groep: 'Opwekken', naam: 'Zonnepanelen op daken', stap: 4, eenheid: 'MWp',
+      uitleg: 'Goedkoop, maar alleen overdag en vooral in de zomer.',
+      kosten: s => 3.2 * s.prijs.zon, bouwtijd: 0,
+      max: s => Math.floor(s.hh * 0.003) + (s.zonWeide || 0),   // 3 kWp per huishouden aan daken + zonneweides
+      huidig: s => s.cap.zon, veld: 'zon',
+    },
+    {
+      id: 'wind', groep: 'Opwekken', naam: 'Windturbine op land', stap: 4, eenheid: 'MW',
+      uitleg: 'Levert veel in de winter. Er is ruimte voor 12 turbines.',
+      kosten: () => 5.2, bouwtijd: 1, max: s => 48 + (s.windBoer || 0), huidig: s => s.cap.wind, veld: 'wind',
+      geblokkeerd: s => s.windStop > 0 ? 'Protest: dit jaar geen nieuwe turbines' : '',
+    },
+    {
+      id: 'gas', groep: 'Opwekken', naam: 'Gascentrale', stap: 10, eenheid: 'MW',
+      uitleg: 'Altijd inzetbaar, maar stoot CO₂ uit en kost brandstof.',
+      kosten: () => 5, bouwtijd: 1, max: () => 200, huidig: s => s.cap.gas, veld: 'gas',
+    },
+    {
+      id: 'mest', groep: 'Opwekken', naam: 'Mestvergister bij boeren', stap: 1, eenheid: 'vergister',
+      uitleg: 'Boeren maken biogas uit mest. Dat groene gas vervangt aardgas in je gascentrale: per vergister ±5 GWh stroom per jaar zonder extra CO₂. Vanaf 2028, maximaal 4.',
+      kosten: () => 5, bouwtijd: 1, max: () => 4, huidig: s => s.cap.mest, veld: 'mest', vanaf: 2028,
+    },
+    {
+      id: 'kern', groep: 'Opwekken', naam: 'Kleine kerncentrale', stap: 30, eenheid: 'MW',
+      uitleg: 'Dag en nacht 27 MW, geen CO₂. Bouwtijd 8 jaar, je betaalt 10 M€ per jaar. Daarna kosten uranium en onderhoud ±7 M€ per jaar. Plek voor 2.',
+      kosten: () => 10, termijnen: 8, bouwtijd: 8, max: () => 60, huidig: s => s.cap.kern, veld: 'kern',
+    },
+    {
+      id: 'zonWater', groep: 'Opwekken', naam: 'Zonnepark op water', stap: 10, eenheid: 'MWp',
+      uitleg: 'Extra zon als de daken vol zijn. Vanaf 2030.',
+      kosten: () => 11, bouwtijd: 1, max: () => 80, huidig: s => s.cap.zonWater, veld: 'zonWater',
+      vanaf: 2030,
+    },
+    {
+      id: 'windZee', groep: 'Opwekken', naam: 'Aandeel wind op zee', stap: 20, eenheid: 'MW',
+      uitleg: 'Veel en stabielere wind. Vanaf 2032. Vereist een net van minstens 60 MW.',
+      kosten: () => 24, bouwtijd: 2, max: () => 240, huidig: s => s.cap.windZee, veld: 'windZee',
+      vanaf: 2032, voorwaarde: s => s.cap.net >= 60 ? '' : 'Eerst het net verzwaren tot 60 MW',
+    },
+    {
+      id: 'batVerm', groep: 'Opslaan', naam: 'Batterij: vermogen', stap: 5, eenheid: 'MW',
+      uitleg: 'Hoe snel de batterij kan laden en ontladen.',
+      kosten: s => 1.0 * s.prijs.bat, bouwtijd: 0, max: () => 400, huidig: s => s.cap.batVerm, veld: 'batVerm',
+    },
+    {
+      id: 'batCap', groep: 'Opslaan', naam: 'Batterij: capaciteit', stap: 20, eenheid: 'MWh',
+      uitleg: 'Hoeveel energie de batterij kan bevatten.',
+      kosten: s => 4 * s.prijs.bat, bouwtijd: 0, max: () => 2000, huidig: s => s.cap.batCap, veld: 'batCap',
+    },
+    {
+      id: 'elektrolyse', groep: 'Opslaan', naam: 'Elektrolyser', stap: 10, eenheid: 'MW',
+      uitleg: 'Maakt van stroomoverschot waterstof, voor de windstille winterdagen. Vanaf 2035.',
+      kosten: () => 6, bouwtijd: 2, max: () => 300, huidig: s => s.cap.elektrolyse, veld: 'elektrolyse', vanaf: 2035,
+    },
+    {
+      id: 'h2centrale', groep: 'Opslaan', naam: 'Waterstofcentrale', stap: 10, eenheid: 'MW',
+      uitleg: 'Maakt van opgeslagen waterstof weer stroom, zonder CO₂. Vanaf 2035.',
+      kosten: () => 5, bouwtijd: 2, max: () => 300, huidig: s => s.cap.h2centrale, veld: 'h2centrale', vanaf: 2035,
+    },
+    {
+      id: 'net', groep: 'Transport', naam: 'Netverzwaring', stap: 10, eenheid: 'MW',
+      uitleg: 'Meer transportcapaciteit. Anders raakt de kabel vol: netcongestie. Bouwtijd 2 jaar.',
+      kosten: () => 3, bouwtijd: 2, max: () => 1000, huidig: s => s.cap.net, veld: 'net',
+    },
+    {
+      id: 'import', groep: 'Transport', naam: 'Verbinding met buurland', stap: 10, eenheid: 'MW',
+      uitleg: 'Stroom importeren bij tekort. Kost geld per MWh en telt mee voor je CO₂. Op windstille dagen hebben de buren zelf weinig over. Maximaal 60 MW, bouwtijd 2 jaar.',
+      kosten: () => 4, bouwtijd: 2, max: () => 60, huidig: s => s.cap.import, veld: 'import',
+    },
+    {
+      id: 'isolatie', groep: 'Gebruik', naam: 'Isolatieprogramma', stap: 1, eenheid: 'ronde',
+      uitleg: 'Elke ronde verlaagt de warmtevraag met 10 %. Kosten groeien met de gemeente.',
+      kosten: s => 1.2 * s.hh / HH0, bouwtijd: 0, max: () => 5, huidig: s => s.isolatie, veld: 'isolatie',
+    },
+    {
+      id: 'slimLaden', groep: 'Gebruik', naam: 'Slim laden', stap: 1, eenheid: '',
+      uitleg: 'Auto’s laden ’s nachts en midden op de dag in plaats van om 18 uur. Vanaf 2031.',
+      kosten: () => 3, bouwtijd: 0, max: () => 1, huidig: s => s.slimLaden ? 1 : 0, veld: 'slimLaden',
+      vanaf: 2031,
+    },
+    {
+      id: 'vraagsturing', groep: 'Gebruik', naam: 'Vraagsturing', stap: 1, eenheid: '',
+      uitleg: 'Bedrijven schuiven 10 % van hun vraag naar uren met overschot. Vanaf 2038.',
+      kosten: () => 6, bouwtijd: 0, max: () => 1, huidig: s => s.vraagsturing ? 1 : 0, veld: 'vraagsturing',
+      vanaf: 2038,
+    },
+  ];
+  const OPTIE = Object.fromEntries(OPTIES.map(o => [o.id, o]));
+
+  // ---------- nieuw spel ----------
+  function nieuwSpel(seed) {
+    const s = {
+      seed: seed >>> 0, jaar: START, hh: HH0,
+      wpAandeel: 0.05, evAandeel: 0.08, extra: [],
+      isolatie: 0, slimLaden: false, vraagsturing: false,
+      cap: { zon: 20, wind: 16, gas: 30, kern: 0, zonWater: 0, windZee: 0, batVerm: 0, batCap: 0, elektrolyse: 0, h2centrale: 0, import: 0, mest: 0, net: 35 },
+      zonWeide: 0, windBoer: 0, gasUit: 0, hitte: false, extraWindstil: 0,
+      extraInkomen: 0, restwarmteHH: 0, logboek: [], keuzes: [], naam: null,
+      projecten: [],
+      prijs: { zon: 1, bat: 1, gas: 1 },
+      koude: 1, windStop: 0,
+      saldo: 4, streak: 0, blackouts: 0, co2Grens0: 20000,
+      gebeurtenis: null, laatste: null, geschiedenis: [], over: false, oorzaak: '', reden: '',
+      gekochtDitJaar: {},
+    };
+    s.gebeurtenis = { titel: 'Je eerste jaar als wethouder', tekst: 'De gemeente draait nu op zon, wind en een gascentrale. Kijk wat je nodig hebt.' };
+    return s;
+  }
+
+  function inkomen(s) { return P.inkomenPerHH * s.hh + (s.extraInkomen || 0); }
+  function co2Grens(s, jaar) {
+    const t = (jaar === undefined ? s.jaar : jaar) - START;
+    const f = t <= 10 ? 1 - 0.02 * t : 0.8 - 0.04 * (t - 10);
+    return s.co2Grens0 * Math.max(0.15, f);
+  }
+  // CO2 per MWh van de Europese stroommix: wordt steeds schoner
+  function importCO2(jaar) { return Math.max(0.02, 0.30 - 0.012 * (jaar - START)); }
+  function boetePrijs(s) { return P.boetePerTon * Math.pow(1.05, s.jaar - START); }
+  function groei(jaar) { const t = jaar - START; return 0.008 + 0.00002 * t * t; }
+
+  // ---------- gebeurtenissen ----------
+  const GEBEURTENISSEN = [
+    { id: 'rustig', w: 3, titel: 'Een rustig jaar', tekst: 'Geen bijzonderheden. Mooi moment om vooruit te plannen.', doe: () => { } },
+    {
+      id: 'wp', w: 3, titel: 'Warmtepompen populair', tekst: 'Een nieuwe subsidie: 6 % van de huizen stapt over op een warmtepomp. De vraag in de winter stijgt.',
+      doe: s => { s.wpAandeel = Math.min(0.95, s.wpAandeel + 0.06); }
+    },
+    {
+      id: 'ev', w: 3, titel: 'Elektrische auto’s', tekst: 'Veel inwoners kopen een elektrische auto. Rond 18 uur gaan de stekkers erin.',
+      doe: s => { s.evAandeel = Math.min(0.95, s.evAandeel + 0.06); }
+    },
+    {
+      id: 'wijk', w: 3, titel: 'Nieuwe woonwijk', tekst: 'Er komt een nieuwe wijk bij: 4 % meer huishoudens.',
+      doe: s => { s.hh = Math.round(s.hh * 1.04); }
+    },
+    {
+      id: 'dc', w: 2, titel: 'Datacenter wil zich vestigen', tekst: 'Een bedrijf wil een datacenter bouwen. Het brengt geld en banen, maar vraagt dag en nacht stroom.',
+      opties: [
+        {
+          label: 'Ja, welkom',
+          uitleg: s => `+${fmt(dcMW(s))} MW vraag, dag en nacht · +3 M€ nu en +0,5 M€ per jaar · restwarmte verwarmt ±${fmt(dcHuizen(s), 0)} huizen`,
+          doe: s => { s.extra.push({ naam: 'Datacenter', mw: dcMW(s), profiel: 'vlak' }); s.saldo += 3; s.extraInkomen += 0.5; s.restwarmteHH += dcHuizen(s); }
+        },
+        { label: 'Nee, bedankt', uitleg: () => 'Geen extra vraag, geen extra geld', doe: () => { } },
+      ],
+    },
+    {
+      id: 'zonneweide', w: 2, cond: s => s.zonWeide < 40, titel: 'Boer biedt weiland aan voor zonnepanelen',
+      tekst: 'Een boer wil een deel van zijn weiland vol zonnepanelen leggen. De gemeente betaalt panelen en aansluiting, de boer krijgt pacht.',
+      opties: [
+        { label: 'Ja, doen', uitleg: () => '+10 MWp zon voor 5 M€ · er verdwijnt weiland', kan: s => s.saldo >= 5, doe: s => { s.saldo -= 5; s.zonWeide += 10; s.cap.zon += 10; } },
+        { label: 'Nee, het land blijft weiland', uitleg: () => 'Niets verandert', doe: () => { } },
+      ],
+    },
+    {
+      id: 'boerwind', w: 1, cond: s => s.windBoer < 12, titel: 'Boerencoöperatie wil een windturbine',
+      tekst: 'Een groep boeren wil samen een windturbine op hun land zetten. Ze betalen de helft, de gemeente de andere helft.',
+      opties: [
+        { label: 'Ja, samen bouwen', uitleg: () => '+4 MW wind voor 2,6 M€ (klaar volgend jaar) · extra turbineplek', kan: s => s.saldo >= 2.6, doe: s => { s.saldo -= 2.6; s.windBoer += 4; s.projecten.push({ id: 'wind', veld: 'wind', mw: 4, klaarIn: 1, termijn: 0, termijnenOver: 0, boer: true }); } },
+        { label: 'Nee', uitleg: () => 'Niets verandert', doe: () => { } },
+      ],
+    },
+    {
+      id: 'storing', w: 2, cond: s => s.cap.gas >= 20, titel: 'Storing in de gascentrale',
+      tekst: 'Een turbine is kapot. Dit jaar is een derde van het vermogen van de gascentrale niet beschikbaar.',
+      doe: s => { s.gasUit = 1 / 3; }
+    },
+    {
+      id: 'windstilte', w: 2, titel: 'Lange windstilte voorspeld',
+      tekst: 'Meteorologen verwachten een lange, koude en windstille periode: dit jaar 60 windstille dagen in plaats van 30.',
+      doe: s => { s.extraWindstil = 30; }
+    },
+    {
+      id: 'hitte', w: 2, titel: 'Hittegolf',
+      tekst: 'Het rivierwater is te warm om centrales te koelen. Kern- en gascentrales leveren op zomerdagen maar 70 % van hun vermogen.',
+      doe: s => { s.hitte = true; }
+    },
+    {
+      id: 'bus', w: 2, titel: 'Elektrische bussen', tekst: 'Het busbedrijf rijdt voortaan elektrisch. De bussen laden vooral ’s nachts.',
+      doe: s => { const mw = Math.round(0.8 * s.hh / HH0 * 10) / 10; s.extra.push({ naam: 'Bussen', mw, profiel: 'nacht' }); }
+    },
+    {
+      id: 'bedrijf', w: 2, titel: 'Nieuw bedrijventerrein', tekst: 'Een bedrijventerrein opent. Overdag stijgt de vraag.',
+      doe: s => { const mw = Math.round(1.5 * s.hh / HH0 * 10) / 10; s.extra.push({ naam: 'Bedrijventerrein', mw, profiel: 'dag' }); }
+    },
+    {
+      id: 'koud', w: 2, titel: 'Strenge winter', tekst: 'Het wordt een koude winter: warmtepompen werken dit jaar harder.',
+      doe: s => { s.koude = 1.3; }
+    },
+    {
+      id: 'subsidie', w: 2, titel: 'Subsidie van het Rijk', tekst: 'Het Rijk geeft extra geld voor de energietransitie.',
+      doe: s => { const b = 0.3 * inkomen(s); s.saldo += b; s.gebeurtenis.tekst += ` (+${fmt(b)} M€)`; }
+    },
+    {
+      id: 'gasprijs', w: 2, titel: 'Gasprijs stijgt', tekst: 'Door onrust op de wereldmarkt wordt aardgas veel duurder.',
+      doe: s => { s.prijs.gas *= 1.5; }
+    },
+    {
+      id: 'batprijs', w: 2, titel: 'Batterijen goedkoper', tekst: 'Batterijen worden 15 % goedkoper.',
+      doe: s => { s.prijs.bat *= 0.85; }
+    },
+    {
+      id: 'zonprijs', w: 1, titel: 'Zonnepanelen goedkoper', tekst: 'Zonnepanelen worden 10 % goedkoper.',
+      doe: s => { s.prijs.zon *= 0.9; }
+    },
+    {
+      id: 'protest', w: 1, titel: 'Protest tegen windturbines', tekst: 'Omwonenden protesteren. Dit jaar kun je geen nieuwe windturbines bouwen.',
+      doe: s => { s.windStop = 1; }
+    },
+  ];
+
+  function dcMW(s) { return Math.round(2 * s.hh / HH0 * 10) / 10; }
+  function dcHuizen(s) { return Math.round(1000 * s.hh / HH0 / 50) * 50; }
+
+  function kiesGebeurtenis(s) {
+    const r = rngVoor(s.seed, s.jaar, 3);
+    const lijst = GEBEURTENISSEN.filter(g => !g.cond || g.cond(s));
+    const tot = lijst.reduce((a, g) => a + g.w, 0);
+    let x = r() * tot;
+    for (const g of lijst) { x -= g.w; if (x <= 0) return g; }
+    return lijst[0];
+  }
+
+  // keuze bij een gebeurtenis
+  function kanKiezen(s, i) {
+    const g = GEBEURTENISSEN.find(x => x.id === (s.gebeurtenis && s.gebeurtenis.id));
+    if (!g || !g.opties || s.gebeurtenis.gekozen != null) return false;
+    const o = g.opties[i];
+    return !!o && (!o.kan || o.kan(s));
+  }
+  function kies(s, i) {
+    if (!kanKiezen(s, i)) return false;
+    const g = GEBEURTENISSEN.find(x => x.id === s.gebeurtenis.id);
+    g.opties[i].doe(s);
+    s.gebeurtenis.gekozen = i;
+    (s.keuzes = s.keuzes || []).push({ jaar: s.jaar, titel: g.titel, keuze: g.opties[i].label, ja: i === 0 });
+    return true;
+  }
+  function moetKiezen(s) { return !!(s.gebeurtenis && s.gebeurtenis.opties && s.gebeurtenis.gekozen == null); }
+
+  // ---------- nieuw jaar ----------
+  function volgendJaar(s) {
+    s.jaar += 1;
+    s.koude = 1; s.windStop = 0; s.gekochtDitJaar = {}; s.gasUit = 0; s.hitte = false; s.extraWindstil = 0;
+    s.prijs.gas = 1 + (s.prijs.gas - 1) * 0.8;       // gasprijs zakt langzaam terug
+    // groei
+    s.hh = Math.round(s.hh * (1 + groei(s.jaar)));
+    s.wpAandeel = Math.min(0.95, s.wpAandeel + 0.01);
+    s.evAandeel = Math.min(0.95, s.evAandeel + 0.015);
+    // projecten
+    for (const p of s.projecten) {
+      if (p.termijnenOver > 0) { s.saldo -= p.termijn; p.termijnenOver--; }
+      p.klaarIn--;
+      if (p.klaarIn <= 0) s.cap[p.veld] += p.mw;
+    }
+    s.projecten = s.projecten.filter(p => p.klaarIn > 0);
+    // inkomen, met een spaarplafond: geld boven 3 jaarbudgetten gaat naar andere zaken
+    s.saldo += inkomen(s);
+    s.afgeroomd = 0;
+    const plafond = 3 * inkomen(s);
+    if (s.saldo > plafond) { s.afgeroomd = s.saldo - plafond; s.saldo = plafond; }
+    // gebeurtenis
+    const g = kiesGebeurtenis(s);
+    s.gebeurtenis = { id: g.id, titel: g.titel, tekst: g.tekst };
+    if (g.opties) { s.gebeurtenis.opties = g.opties.map(o => ({ label: o.label, uitleg: o.uitleg(s) })); s.gebeurtenis.gekozen = null; }
+    else g.doe(s);
+  }
+
+  // ---------- kopen ----------
+  function inAanbouw(s, veld) { return s.projecten.filter(p => p.veld === veld).reduce((a, p) => a + p.mw, 0); }
+
+  function kanKopen(s, id) {
+    const o = OPTIE[id];
+    if (s.over) return { ok: false, reden: '' };
+    if (o.vanaf && s.jaar < o.vanaf) return { ok: false, reden: 'Beschikbaar vanaf ' + o.vanaf };
+    if (o.geblokkeerd && o.geblokkeerd(s)) return { ok: false, reden: o.geblokkeerd(s) };
+    if (o.voorwaarde && o.voorwaarde(s)) return { ok: false, reden: o.voorwaarde(s) };
+    const totaal = o.huidig(s) + inAanbouw(s, o.veld);
+    if (totaal + o.stap > o.max(s) + 1e-9) return { ok: false, reden: 'Geen ruimte meer' };
+    const k = o.kosten(s);
+    if (s.saldo < k - 1e-9) return { ok: false, reden: 'Te weinig geld' };
+    return { ok: true, kosten: k };
+  }
+
+  function koop(s, id) {
+    const c = kanKopen(s, id);
+    if (!c.ok) return c;
+    const o = OPTIE[id];
+    s.saldo -= c.kosten;
+    s.gekochtDitJaar[id] = (s.gekochtDitJaar[id] || 0) + 1;
+    (s.logboek = s.logboek || []).push({ jaar: s.jaar, id, kosten: o.termijnen ? c.kosten * o.termijnen : c.kosten });
+    if (id === 'isolatie') s.isolatie += 1;
+    else if (id === 'slimLaden') s.slimLaden = true;
+    else if (id === 'vraagsturing') s.vraagsturing = true;
+    else if (o.bouwtijd > 0) {
+      s.projecten.push({
+        id, veld: o.veld, mw: o.stap, klaarIn: o.bouwtijd,
+        termijn: o.termijnen ? c.kosten : 0, termijnenOver: o.termijnen ? o.termijnen - 1 : 0,
+      });
+    } else s.cap[o.veld] += o.stap;
+    return { ok: true };
+  }
+
+  // ---------- vraag ----------
+  function vraagProfiel(s, dagId) {
+    const basisGem = s.hh * P.kWhPerHH / 8760 / 1000 * P.seizoen[dagId];        // MW
+    const nWp = Math.max(0, s.hh * s.wpAandeel - (s.restwarmteHH || 0));
+    const warmteGem = nWp * P.wpKW[dagId] * (dagId === 'zomer' ? 1 : s.koude) * Math.pow(0.9, s.isolatie) / 1000;
+    const evGem = s.hh * s.evAandeel * P.evKW / 1000;
+    const evProf = s.slimLaden ? PROFIEL.evSlim : PROFIEL.evDom;
+    const delen = { basis: [], warmte: [], auto: [], overig: [] };
+    for (let h = 0; h < 24; h++) {
+      delen.basis.push(basisGem * PROFIEL.basis[h]);
+      delen.warmte.push(warmteGem * PROFIEL.warmte[h]);
+      delen.auto.push(evGem * evProf[h]);
+      let ov = 0;
+      for (const e of s.extra) ov += e.mw * PROFIEL[e.profiel][h];
+      delen.overig.push(ov);
+    }
+    const totaal = delen.basis.map((b, h) => b + delen.warmte[h] + delen.auto[h] + delen.overig[h]);
+    return { totaal, delen };
+  }
+
+  // ---------- simulatie ----------
+  function simuleerDag(s, dagId, w, h2Budget) {
+    const { totaal: vraag, delen } = vraagProfiel(s, dagId);
+    const c = s.cap;
+    const hitte = s.hitte && dagId === 'zomer';
+    const kern = c.kern * 0.9 * (hitte ? 0.7 : 1);
+    const gasCap = c.gas * (1 - (s.gasUit || 0)) * (hitte ? 0.7 : 1);
+    const batP = c.batVerm, batC = c.batCap;
+    const gemVraag = vraag.reduce((a, b) => a + b, 0) / 24;
+    const flexP = s.vraagsturing ? 0.10 * gemVraag : 0, flexC = flexP * 4;
+    let soc = 0.5 * batC, fsoc = 0.5 * flexC;
+    let uit = null;
+    for (let ronde = 0; ronde < 2; ronde++) {
+      const r = { uren: [] };
+      let h2over = h2Budget || 0;
+      for (let h = 0; h < 24; h++) {
+        const D = vraag[h];
+        const congestie = Math.max(0, D - c.net);
+        const Dg = D - congestie;
+        const zon = (c.zon + c.zonWater) * w.zon[h];
+        const wind = c.wind * w.wind[h] + c.windZee * w.zee[h];
+        let aanbod = zon + wind + kern;
+        let laad = 0, ontlaad = 0, flex = 0, gas = 0, imp = 0, exp = 0, weg = 0, tekort = 0, h2in = 0, h2uit = 0;
+        if (aanbod >= Dg) {
+          let over = aanbod - Dg;
+          laad = Math.min(over, batP, (batC - soc) / P.batRendement);
+          soc += laad * P.batRendement; over -= laad;
+          const fl = Math.min(over, flexP, flexC - fsoc); fsoc += fl; over -= fl; flex = -fl;
+          h2in = Math.min(over, c.elektrolyse); over -= h2in;
+          exp = Math.min(over, c.net); weg = over - exp;
+        } else {
+          let tek = Dg - aanbod;
+          const fl = Math.min(tek, flexP, fsoc); fsoc -= fl; tek -= fl; flex = fl;
+          ontlaad = Math.min(tek, batP, soc); soc -= ontlaad; tek -= ontlaad;
+          h2uit = Math.min(tek, c.h2centrale, h2over); h2over -= h2uit; tek -= h2uit;
+          imp = Math.min(tek, c.import * (dagId === 'windstil' ? P.importWindstil : 1)); tek -= imp;
+          gas = Math.min(tek, gasCap); tek -= gas;
+          tekort = tek;
+        }
+        tekort += congestie;
+        // reserve: wat er dit uur nog extra had gekund
+        const impMax = c.import * (dagId === 'windstil' ? P.importWindstil : 1);
+        const resBat = Math.max(0, Math.min(batP - ontlaad, soc));
+        const resH2 = Math.max(0, Math.min(c.h2centrale - h2uit, h2over));
+        const resImp = Math.max(0, impMax - imp), resGas = Math.max(0, gasCap - gas);
+        const maxAanbod = Math.min(c.net, zon + wind + kern + ontlaad + h2uit + imp + gas + resBat + resH2 + resImp + resGas);
+        r.uren.push({ resBat, resH2, resImp, resGas, maxAanbod, gasCap, h, vraag: D, zon, wind, kern, laad, ontlaad, flex, h2in, h2uit, imp, gas, exp, weg, tekort, congestie, soc, socFrac: batC > 0 ? soc / batC : 0 });
+      }
+      uit = r;
+    }
+    const som = k => uit.uren.reduce((a, u) => a + u[k], 0);
+    let ergste = null;
+    for (const u of uit.uren) {
+      if (u.tekort > P.blackoutDrempel * u.vraag && (!ergste || u.tekort > ergste.tekort)) ergste = u;
+    }
+    return {
+      id: dagId, uren: uit.uren, delen, vraag: som('vraag'), gas: som('gas'), exp: som('exp'), weg: som('weg'),
+      tekort: som('tekort'), imp: som('imp'), h2in: som('h2in'), h2uit: som('h2uit'), zon: som('zon'), wind: som('wind'), kern: som('kern'), piek: Math.max(...vraag), ergste,
+    };
+  }
+
+  function simuleer(s, verwacht) {
+    const weer = maakWeer(s.seed, s.jaar, !!verwacht);
+    const dagen = {};
+    dagen.zomer = simuleerDag(s, 'zomer', weer.zomer, 0);
+    dagen.winter = simuleerDag(s, 'winter', weer.winter, 0);
+    // waterstof uit zomer en winter is beschikbaar op de windstille dagen
+    const gw = gewicht(s);
+    const h2Voorraad = (gw.zomer * dagen.zomer.h2in + gw.winter * dagen.winter.h2in) * P.h2Keten;
+    const h2PerDag = h2Voorraad * P.h2Terug / gw.windstil;
+    dagen.windstil = simuleerDag(s, 'windstil', weer.windstil, h2PerDag);
+    const jaar = k => DAGEN.reduce((a, d) => a + gw[d.id] * dagen[d.id][k], 0);   // MWh per jaar
+    const gasMWh = jaar('gas'), vraagMWh = jaar('vraag'), impMWh = jaar('imp');
+    // groen gas uit mestvergisters vervangt aardgas
+    const groenMWh = Math.min(gasMWh, (s.cap.mest || 0) * 5000);
+    const co2 = (gasMWh - groenMWh) * P.co2PerMWh + impMWh * importCO2(s.jaar);
+    const piek = Math.max(...DAGEN.map(d => dagen[d.id].piek));
+    let ergste = null, ergsteDag = null;
+    for (const d of DAGEN) {
+      const e = dagen[d.id].ergste;
+      if (e && (!ergste || e.tekort > ergste.tekort)) { ergste = e; ergsteDag = d.id; }
+    }
+    return {
+      weer, dagen, gasMWh, groenMWh, impMWh, vraagMWh, co2, piek, h2Voorraad, h2PerDag,
+      expMWh: jaar('exp'), wegMWh: jaar('weg'), tekortMWh: jaar('tekort'),
+      duurzaam: 1 - (gasMWh - groenMWh + impMWh) / Math.max(1, vraagMWh),
+      blackout: !!ergste, ergste, ergsteDag,
+    };
+  }
+
+  function gewicht(s) {
+    const e = s.extraWindstil || 0;
+    return { zomer: P.gewicht.zomer, winter: P.gewicht.winter - e, windstil: P.gewicht.windstil + e };
+  }
+
+  function onderhoud(s) {
+    const c = s.cap;
+    return 0.01 * (c.zon + c.zonWater) + 0.03 * (c.wind + c.windZee) + 0.02 * c.gas
+      + 0.004 * c.batCap + 0.01 * c.batVerm + 0.01 * c.net + 0.02 * (c.elektrolyse + c.h2centrale) + 0.02 * c.import + 0.1 * (c.mest || 0);
+  }
+
+  function oorzaakZin(s, res) {
+    const d = res.ergsteDag, u = res.ergste;
+    const dag = { zomer: 'op een zomerdag', winter: 'op een winterdag', windstil: 'op een windstille, koude winterdag' }[d];
+    const uur = String(u.h).padStart(2, '0') + ':00';
+    const delen = [];
+    if (u.congestie > 0.5 * u.tekort) return `Black-out ${dag} in ${s.jaar} om ${uur}: de kabels zitten vol (netcongestie).`;
+    const wCap = s.cap.wind + s.cap.windZee;
+    if (wCap === 0 || u.wind < 0.1 * wCap) delen.push('geen wind');
+    if (u.zon < 0.05 * Math.max(1, s.cap.zon + s.cap.zonWater)) delen.push(u.h >= 17 || u.h < 8 ? 'het is donker' : 'nauwelijks zon');
+    if (s.cap.batCap > 0 && u.socFrac < 0.05) delen.push('batterij leeg');
+    else if (s.cap.batCap === 0) delen.push('geen batterij');
+    if (s.cap.import > 0 && u.imp >= s.cap.import * (d === 'windstil' ? P.importWindstil : 1) - 1e-6) delen.push('de buren hebben niets over');
+    if (u.gas >= u.gasCap - 1e-6) delen.push(s.cap.gas > 0 ? (s.gasUit ? 'de gascentrale heeft een storing' : s.hitte && d === 'zomer' ? 'de centrales hebben te weinig koelwater' : 'de gascentrale is te klein') : 'geen gascentrale');
+    if (u.congestie > 0) delen.push('en de kabels zitten vol');
+    return `Black-out ${dag} in ${s.jaar} om ${uur}: ${delen.join(', ')}.`;
+  }
+
+  // speel het jaar: simuleer, verreken geld en CO2, controleer game over
+  function geldStroom(s, res) {
+    const gasKosten = res.gasMWh / 1000 * P.gasPrijs * s.prijs.gas;
+    const kernKosten = s.cap.kern * 0.9 * 8760 / 1000 * P.kernPrijs;
+    const importKosten = res.impMWh / 1000 * P.importPrijs;
+    const brandstof = gasKosten + kernKosten + importKosten;
+    const ond = onderhoud(s);
+    const opbrengst = res.expMWh / 1000 * P.exportPrijs;
+    const boete = Math.max(0, res.co2 - co2Grens(s)) * boetePrijs(s);
+    return { brandstof, gasKosten, kernKosten, importKosten, onderhoud: ond, opbrengst, boete, netto: opbrengst - brandstof - ond - boete };
+  }
+
+  function speelJaar(s) {
+    const res = simuleer(s, false);
+    const grens = co2Grens(s);
+    res.geld = geldStroom(s, res);
+    s.saldo += res.geld.netto;
+    res.grens = grens;
+    if (res.blackout) { s.blackouts++; res.oorzaak = oorzaakZin(s, res); }
+    s.laatste = res;
+    s.geschiedenis.push({
+      jaar: s.jaar, vraag: res.vraagMWh / 1000, gas: res.gasMWh / 1000, co2: res.co2, grens,
+      saldo: s.saldo, blackout: res.blackout, piek: res.piek, net: s.cap.net, hh: s.hh,
+      aanbod: (res.vraagMWh - res.tekortMWh) / 1000, duurzaam: res.duurzaam, oorzaak: res.oorzaak || '', gebeurtenis: s.gebeurtenis ? s.gebeurtenis.titel : '',
+      cap: Object.assign({}, s.cap),
+    });
+    if (s.blackouts >= P.maxBlackouts) { s.over = true; s.reden = 'blackout'; s.oorzaak = res.oorzaak; }
+    else if (res.co2 > 2 * grens) { s.over = true; s.reden = 'co2'; s.oorzaak = `In ${s.jaar} stootte je gemeente ${fmt(res.co2 / 1000)} kton CO₂ uit: meer dan twee keer de grens. De provincie grijpt in.`; }
+    else if (s.saldo < -inkomen(s)) { s.over = true; s.reden = 'failliet'; s.oorzaak = `In ${s.jaar} is de schuld groter dan een heel jaarbudget: de gemeente is failliet.`; }
+    return res;
+  }
+
+  // beloning voor een goed beantwoorde rekenvraag (wordt later gekoppeld aan de vragen)
+  function rekenvraagResultaat(s, goed, factor) {
+    if (!goed) { s.streak = 0; return 0; }
+    s.streak++;
+    const b = 0.04 * inkomen(s) * (1 + 0.5 * Math.min(s.streak - 1, 4)) * (factor === undefined ? 1 : factor);
+    s.saldo += b;
+    return b;
+  }
+
+  function score(s) { return s.jaar - START; }
+
+  function fmt(x, d) {
+    if (d === undefined) d = Math.abs(x) < 10 ? 1 : 0;
+    return x.toLocaleString('nl-NL', { minimumFractionDigits: d, maximumFractionDigits: d });
+  }
+
+  function kloon(s) { return JSON.parse(JSON.stringify(s)); }
+
+  // wanneer het eerste spel start, zet de CO2-grens net boven de uitstoot van jaar 1
+  function initGrens(s) {
+    const r = simuleer(s, true);
+    s.co2Grens0 = Math.round(r.co2 * 1.2 / 500) * 500;
+  }
+
+  function start(seed) { const s = nieuwSpel(seed); s.saldo += inkomen(s) * 0.5; initGrens(s); return s; }
+
+  return {
+    START, P, DAGEN, OPTIES, OPTIE, PROFIEL,
+    start, volgendJaar, kanKopen, koop, kies, kanKiezen, moetKiezen, gewicht, simuleer, speelJaar, inAanbouw, geldStroom,
+    inkomen, co2Grens, boetePrijs, importCO2, rekenvraagResultaat, score, fmt, kloon, vraagProfiel, mulberry32,
+  };
+})();
+if (typeof module !== 'undefined') module.exports = Engine;
+
+</script>
+<script>
+const Kaart = (function () {
+  'use strict';
+  const W = 46, H = 18, cx = 23, cy = 9, HH_PER_VAK = 250;
+  const K = (x, y) => y * W + x;
+  function mb(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+  const cache = {};
+
+  // ---------- indeling (alleen afhankelijk van de seed) ----------
+  function indeling(seed) {
+    if (cache[seed]) return cache[seed];
+    const rng = mb(seed ^ 0x5bd1e995);
+    const noiseL = Array.from({ length: 64 }, () => rng());
+    const noise = (x, y) => {
+      const s = 5, gx = Math.floor(x / s), gy = Math.floor(y / s), fx = x / s - gx, fy = y / s - gy;
+      const g = (i, j) => noiseL[((gy + j) & 7) * 8 + ((gx + i) & 7)], u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
+      return (g(0, 0) * (1 - u) + g(1, 0) * u) * (1 - v) + (g(0, 1) * (1 - u) + g(1, 1) * u) * v;
+    };
+    const grid = new Array(W * H).fill('gras');
+    const lx = rng() < .5 ? 6 : W - 7, ly = rng() < .5 ? 4 : H - 5, lr = 2.4 + rng() * 1.2;
+    const f1 = rng() * 6.28, f2 = rng() * 6.28;
+    const straal = a => lr * (1 + .16 * Math.sin(2 * a + f1) + .09 * Math.sin(3 * a + f2));
+    const binnen = (x, y, m) => { const dx = (x - lx) / 1.35, dy = y - ly; return Math.hypot(dx, dy) < straal(Math.atan2(dy, dx)) + (m || 0); };
+    const oever = [];
+    for (let i = 0; i < 72; i++) { const a = i / 72 * 6.283; const r = straal(a); oever.push([lx + .5 + Math.cos(a) * r * 1.35, ly + .5 + Math.sin(a) * r]); }
+    const meer = [];
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      if (binnen(x, y)) { grid[K(x, y)] = 'water'; meer.push([x, y]); }
+    }
+    meer.sort((a, b) => Math.hypot(a[0] - lx, a[1] - ly) - Math.hypot(b[0] - lx, b[1] - ly));
+    const L = lx < cx, boven = ly < cy;
+    const plekken = {};
+    function reserveer(n, x, y, w, h) {
+      for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const k = K(x + i, y + j); if (grid[k] === 'gras') grid[k] = n; }
+      plekken[n] = { x, y, w, h };
+    }
+    reserveer('kern1', L ? W - 5 : 2, boven ? H - 4 : 1, 3, 3);
+    reserveer('kern2', L ? W - 9 : 6, boven ? H - 4 : 1, 3, 3);
+    reserveer('gas', L ? W - 4 : 2, boven ? 2 : H - 4, 2, 2);
+    reserveer('bedrijf', L ? W - 8 : 4, cy - 3, 4, 3);
+    reserveer('dc', L ? W - 7 : 4, cy + 1, 3, 2);
+    reserveer('sub', cx + (L ? 5 : -8), boven ? H - 3 : 1, 3, 2);
+    reserveer('h2', cx + (L ? 8 : -10), boven ? H - 3 : 1, 2, 2);
+    // percelen in het polderlandschap
+    const velden = [], groen = ['#C0DD97', '#B8D78C', '#CBE3A6', '#D6E8B5', '#C0DD97'];
+    for (let y = 0; y < H; y += 2) {
+      let x = -Math.floor(rng() * 3);
+      while (x < W) { const w = 2 + Math.floor(rng() * 3); velden.push({ x, y, w, h: 2, c: groen[Math.floor(rng() * groen.length)] }); x += w; }
+    }
+    const kand = [];
+    for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+      if (grid[K(x, y)] !== 'gras') continue;
+      if (Math.hypot(x - cx, (y - cy) * 1.6) > 13) kand.push([x, y, rng()]);
+    }
+    kand.sort((a, b) => a[2] - b[2]);
+    const turbines = [];
+    for (const c of kand) {
+      if (turbines.length >= 12) break;
+      if (turbines.every(t => Math.hypot(t.x - c[0], t.y - c[1]) >= 3.2)) { turbines.push({ x: c[0], y: c[1] }); grid[K(c[0], c[1])] = 'turb'; }
+    }
+    // boerderijen op het platteland, met plek voor een zonneweide, vergisters en boerenturbines
+    const boerderijen = [];
+    const bk = [];
+    for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+      if (grid[K(x, y)] !== 'gras') continue;
+      const d = Math.hypot(x - cx, (y - cy) * 1.5);
+      if (d > 9 && Math.abs(y - cy) > 1 && Math.abs(x - cx) > 1) bk.push([x, y, rng()]);
+    }
+    bk.sort((a, b) => a[2] - b[2]);
+    for (const [x, y] of bk) {
+      if (boerderijen.length >= 6) break;
+      if (boerderijen.every(f => Math.hypot(f.x - x, f.y - y) >= 5) && turbines.every(t => Math.hypot(t.x - x, t.y - y) >= 1.5)) {
+        boerderijen.push({ x, y }); grid[K(x, y)] = 'boer';
+      }
+    }
+    // zonneweide: vier vakken naast de eerste boerderij
+    const weide = [];
+    if (boerderijen[0]) {
+      const f = boerderijen[0];
+      for (const [dx, dy] of [[1, 0], [2, 0], [1, 1], [2, 1], [-1, 0], [-2, 0], [-1, 1], [-2, 1], [1, -1], [2, -1]]) {
+        const x = f.x + dx, y = f.y + dy;
+        if (weide.length < 4 && x >= 0 && y >= 0 && x < W && y < H && grid[K(x, y)] === 'gras') { weide.push([x, y]); grid[K(x, y)] = 'weide'; }
+      }
+    }
+    // boerenturbines: naast boerderij 2, 3 en 4
+    const boerTurb = [];
+    for (const f of boerderijen.slice(1, 4)) {
+      for (const [dx, dy] of [[0, 1], [0, -1], [1, 0], [-1, 0], [1, 1]]) {
+        const x = f.x + dx, y = f.y + dy;
+        if (x >= 0 && y >= 0 && x < W && y < H && grid[K(x, y)] === 'gras') { boerTurb.push({ x, y }); grid[K(x, y)] = 'turb'; break; }
+      }
+    }
+    const bomen = [];
+    for (let i = 0; i < 70; i++) { const x = rng() * W, y = rng() * H, r = .12 + rng() * .12; if (!binnen(x - .5, y - .5, .45)) bomen.push([x, y, r]); }
+    // volgorde waarin de stad groeit
+    const volgorde = [], bebouwd = new Uint8Array(W * H);
+    const bouw = (x, y) => { if (grid[K(x, y)] !== 'gras' || bebouwd[K(x, y)]) return false; bebouwd[K(x, y)] = 1; volgorde.push(vak(seed, x, y)); return true; };
+    const isB = (x, y) => x >= 0 && y >= 0 && x < W && y < H && bebouwd[K(x, y)];
+    [[cx, cy], [cx - 1, cy], [cx, cy - 1], [cx + 1, cy]].forEach(([x, y]) => bouw(x, y));
+    for (let n = 0; n < 2; n++) for (let t = 0; t < 60; t++) {
+      const a = rng() * 6.28, r = 7 + rng() * 3, x = Math.round(cx + Math.cos(a) * r * 1.5), y = Math.round(cy + Math.sin(a) * r * .7);
+      if (x > 1 && y > 1 && x < W - 2 && y < H - 2 && grid[K(x, y)] === 'gras' && !bebouwd[K(x, y)]) { bouw(x, y); bouw(x + 1, y); break; }
+    }
+    while (true) {
+      let best = null, bs = 1e9;
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        if (grid[K(x, y)] !== 'gras' || bebouwd[K(x, y)]) continue;
+        let nb = 0;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if ((dx || dy) && isB(x + dx, y + dy)) nb += (dx && dy) ? .5 : 1;
+        if (!nb) continue;
+        const sc = Math.hypot(x - cx, (y - cy) * 1.5) * (.7 + .9 * noise(x, y)) - .9 * nb + rng() * 1.6;
+        if (sc < bs) { bs = sc; best = [x, y]; }
+      }
+      if (!best) break;
+      bouw(best[0], best[1]);
+    }
+    const plek = new Map(volgorde.map((v, i) => [K(v.x, v.y), i]));
+    const ind = { seed, grid, meer, oever, binnen, plek, plekken, boerderijen, weide, boerTurb, velden, turbines, bomen, volgorde, L, golf: seed % 7 };
+    cache[seed] = ind;
+    return ind;
+  }
+
+  // toegangswegen: elke losse groep woningen en elke boerderij krijgt een weg naar een doorgaande weg
+  const wegCache = {};
+  function toegangswegen(ind, n) {
+    const sleutel = ind.seed + ':' + n;
+    if (wegCache[sleutel]) return wegCache[sleutel];
+    const bezet = new Set(); for (let i = 0; i < n; i++) bezet.add(K(ind.volgorde[i].x, ind.volgorde[i].y));
+    const gezien = new Set(), wegen = [];
+    const naarWeg = (x, y) => {
+      // kortste rechte weg naar de horizontale (rij cy) of verticale (kolom cx) doorgaande weg
+      const dy = cy - y, dx = cx - x;
+      if (Math.abs(dy) <= Math.abs(dx)) wegen.push([x + .5, y + (dy > 0 ? 1 : 0), x + .5, cy]);
+      else wegen.push([x + (dx > 0 ? 1 : 0), y + .5, cx, y + .5]);
+    };
+    for (let i = 0; i < n; i++) {
+      const st = K(ind.volgorde[i].x, ind.volgorde[i].y);
+      if (gezien.has(st)) continue;
+      const groep = [], rij = [st]; gezien.add(st);
+      while (rij.length) {
+        const k = rij.pop(); groep.push(k);
+        const x = k % W, y = Math.floor(k / W);
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          const kk = K(x + dx, y + dy);
+          if (x + dx >= 0 && x + dx < W && y + dy >= 0 && y + dy < H && bezet.has(kk) && !gezien.has(kk)) { gezien.add(kk); rij.push(kk); }
+        }
+      }
+      const raakt = groep.some(k => { const x = k % W, y = Math.floor(k / W); return Math.abs(y - cy) <= 1 || Math.abs(x - cx) <= 1; });
+      if (raakt) continue;
+      let beste = null, bd = 1e9;
+      for (const k of groep) { const x = k % W, y = Math.floor(k / W), d = Math.min(Math.abs(y - cy), Math.abs(x - cx)); if (d < bd) { bd = d; beste = [x, y]; } }
+      naarWeg(beste[0], beste[1]);
+    }
+    for (const f of ind.boerderijen) naarWeg(f.x, f.y);
+    wegCache[sleutel] = wegen;
+    return wegen;
+  }
+
+  function vak(seed, x, y) {
+    const r = mb(seed ^ (K(x, y) * 2654435761));
+    const n = 2 + Math.floor(r() * 3), hs = [];
+    const slots = [[0, 0], [1, 0], [0, 1], [1, 1]].sort(() => r() - .5).slice(0, n);
+    const pal = ['#F0997B', '#D85A30', '#F5C4B3', '#D3D1C7', '#F0997B'];
+    for (const [sx, sy] of slots) {
+      const w = .26 + r() * .14, h = .24 + r() * .14;
+      hs.push({ x: .08 + sx * .46 + r() * (.4 - w), y: .08 + sy * .46 + r() * (.4 - h), w, h, c: pal[Math.floor(r() * pal.length)] });
+    }
+    return { x, y, hs, zonH: r() };
+  }
+
+  // ---------- wat er staat, afgeleid uit de spelstaat ----------
+  function beeld(s) {
+    const ind = indeling(s.seed);
+    const c = s.cap;
+    const bouw = veld => s.projecten.filter(p => p.veld === veld);
+    const kernBouw = bouw('kern');
+    const kern = [];
+    const nKern = Math.round(c.kern / 30);
+    for (let i = 0; i < 2; i++) {
+      if (i < nKern) kern.push({ st: 'kern' });
+      else if (kernBouw[i - nKern]) kern.push({ st: 'bouw', over: kernBouw[i - nKern].klaarIn });
+      else kern.push(null);
+    }
+    const extra = n => s.extra.filter(e => e.naam === n).length;
+    const zonMax = Math.max(1, Math.floor(s.hh * 0.003));
+    return {
+      vakken: Math.min(ind.volgorde.length, Math.round(s.hh / HH_PER_VAK)),
+      vol: Math.round(s.hh / HH_PER_VAK) > ind.volgorde.length,
+      zon: Math.min(1, c.zon / zonMax),
+      zonWater: Math.min(1, c.zonWater / 80),
+      ...(() => {
+        const nBoer = Math.round((s.windBoer || 0) / 4), boerBouw = s.projecten.filter(p => p.boer).length;
+        const land = Math.max(0, Math.min(12, Math.round(c.wind / 4) - (nBoer - boerBouw)));
+        const landBouw = Math.max(0, Math.min(12 - land, Math.round(bouw('wind').reduce((a, p) => a + p.mw, 0) / 4) - boerBouw));
+        return { turb: land, turbBouw: landBouw, boerTurb: Math.min(3, nBoer), boerBouw };
+      })(),
+      weide: Math.min(4, Math.round((s.zonWeide || 0) / 10)), mest: c.mest || 0, mestBouw: bouw('mest').length,
+      zee: c.windZee, imp: c.import, impBouw: bouw('import').length > 0,
+      gas: c.gas, gasBouw: bouw('gas').length > 0,
+      rook: s.laatste ? Math.min(1, s.laatste.gasMWh / 60000) : 0.5,
+      kern,
+      bat: c.batCap > 0 ? Math.min(9, Math.ceil(c.batCap / 40)) : 0,
+      h2: c.elektrolyse + c.h2centrale > 0 ? Math.min(4, Math.ceil((c.elektrolyse + c.h2centrale) / 20)) : 0,
+      net: Math.min(4, Math.max(1, Math.ceil(c.net / 50))),
+      bedrijf: Math.min(4, extra('Bedrijventerrein')),
+      dc: Math.min(2, extra('Datacenter')),
+    };
+  }
+
+  // ---------- tekenen ----------
+  function mix(a, b, f) {
+    const pa = [1, 3, 5].map(i => parseInt(a.substr(i, 2), 16)), pb = [1, 3, 5].map(i => parseInt(b.substr(i, 2), 16));
+    return 'rgb(' + pa.map((v, i) => Math.round(v + (pb[i] - v) * f)).join(',') + ')';
+  }
+
+  // anim: { tijd, donker (0..1), lichtUit, stil, nieuwVanaf, nieuwStart, turbHoek }
+  function teken(cv, s, anim, opties) {
+    const dpr = window.devicePixelRatio || 1;
+    const bw = cv.clientWidth, bh = cv.clientHeight;
+    if (bw < 20 || bh < 20) return;
+    if (cv.width !== Math.round(bw * dpr) || cv.height !== Math.round(bh * dpr)) { cv.width = Math.round(bw * dpr); cv.height = Math.round(bh * dpr); }
+    const ctx = cv.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, bw, bh);
+    // op een smal scherm: inzoomen op de stad (vullen en centreren op het centrum)
+    const zoom = opties && opties.inzoomen;
+    const T = zoom ? Math.max(bw / W, bh / H) : Math.min(bw / W, bh / H);
+    const midden = (b, n, c) => Math.max(b - n * T, Math.min(0, b / 2 - c * T));
+    const ox = zoom ? midden(bw, W, cx) : (bw - T * W) / 2, oy = zoom ? midden(bh, H, cy) : (bh - T * H) / 2;
+    ctx.save(); ctx.translate(ox, oy);
+    ctx.beginPath(); ctx.rect(0, 0, W * T, H * T); ctx.clip();
+    const ind = indeling(s.seed), b = beeld(s), now = anim.tijd, C = c => mix(c, '#2C2C2A', anim.donker * .72);
+    const isB = (x, y) => x >= 0 && y >= 0 && x < W && y < H && bebouwdSet.has(K(x, y));
+    const bebouwdSet = new Set();
+    for (let i = 0; i < b.vakken; i++) bebouwdSet.add(K(ind.volgorde[i].x, ind.volgorde[i].y));
+
+    ctx.fillStyle = C('#C0DD97'); ctx.fillRect(0, 0, W * T, H * T);
+    ctx.strokeStyle = C('#AACB7E'); ctx.lineWidth = .6;
+    for (const f of ind.velden) { ctx.fillStyle = C(f.c); ctx.fillRect(f.x * T, f.y * T, f.w * T, f.h * T); ctx.strokeRect(f.x * T, f.y * T, f.w * T, f.h * T); }
+    // ondergrond van de bebouwing
+    ctx.fillStyle = C('#ECEBE2');
+    for (let i = 0; i < b.vakken; i++) { const v = ind.volgorde[i]; ctx.fillRect(v.x * T - .5, v.y * T - .5, T + 1, T + 1); }
+    ctx.fillStyle = C('#85B7EB'); ctx.strokeStyle = C('#B5D4F4'); ctx.lineWidth = 2;
+    ctx.beginPath(); ind.oever.forEach(([x, y], i) => i ? ctx.lineTo(x * T, y * T) : ctx.moveTo(x * T, y * T)); ctx.closePath(); ctx.fill(); ctx.stroke();
+    const nW = Math.round(b.zonWater * ind.meer.length);
+    ctx.fillStyle = C('#185FA5');
+    for (let i = 0; i < nW; i++) { const [x, y] = ind.meer[i]; ctx.fillRect(x * T + T * .15, y * T + T * .3, T * .3, T * .4); ctx.fillRect(x * T + T * .55, y * T + T * .3, T * .3, T * .4); }
+    ctx.fillStyle = C('#639922');
+    for (const [x, y, r] of ind.bomen) { const k = K(Math.floor(x), Math.floor(y)); if (ind.grid[k] !== 'gras' || bebouwdSet.has(k)) continue; ctx.beginPath(); ctx.arc(x * T, y * T, r * T, 0, 7); ctx.fill(); }
+    // doorgaande wegen
+    ctx.strokeStyle = C('#B4B2A9'); ctx.lineCap = 'round'; ctx.lineWidth = Math.max(1.5, T * .11);
+    // binnen de bebouwing recht (langs de randen van de huizenblokken), daarbuiten licht slingerend
+    let wx0 = cx, wx1 = cx, wy0 = cy, wy1 = cy;
+    for (let i = 0; i < b.vakken; i++) {
+      const v = ind.volgorde[i];
+      if (v.y === cy - 1 || v.y === cy) { wx0 = Math.min(wx0, v.x); wx1 = Math.max(wx1, v.x + 1); }
+      if (v.x === cx - 1 || v.x === cx) { wy0 = Math.min(wy0, v.y); wy1 = Math.max(wy1, v.y + 1); }
+    }
+    const golf = (p, a, z) => { const d = p < a ? a - p : p > z ? p - z : 0; return Math.min(1, d / 3); };
+    ctx.beginPath();
+    for (let x = 0; x <= W; x += .5) { const y = cy * T + Math.sin(x * .5 + ind.golf) * T * .25 * golf(x, wx0 - 1, wx1 + 1); x ? ctx.lineTo(x * T, y) : ctx.moveTo(0, y); }
+    ctx.stroke();
+    ctx.beginPath();
+    for (let y = 0; y <= H; y += .5) { const x = cx * T + Math.sin(y * .6 + ind.golf) * T * .25 * golf(y, wy0 - 1, wy1 + 1); y ? ctx.lineTo(x, y * T) : ctx.moveTo(x, 0); }
+    ctx.stroke();
+    // toegangswegen naar losse wijken en boerderijen
+    ctx.strokeStyle = C('#C9C6BB'); ctx.lineWidth = Math.max(1, T * .07);
+    for (const [x0, y0, x1, y1] of toegangswegen(ind, b.vakken)) { ctx.beginPath(); ctx.moveTo(x0 * T, y0 * T); ctx.lineTo(x1 * T, y1 * T); ctx.stroke(); }
+    // straatjes
+    ctx.lineWidth = Math.max(.8, T * .055); ctx.strokeStyle = C('#D3D1C7');
+    for (let i = 0; i < b.vakken; i++) {
+      const v = ind.volgorde[i];
+      if (isB(v.x + 1, v.y)) { ctx.beginPath(); ctx.moveTo((v.x + 1) * T, (v.y + .1) * T); ctx.lineTo((v.x + 1) * T, (v.y + .9) * T); ctx.stroke(); }
+      if (isB(v.x, v.y + 1)) { ctx.beginPath(); ctx.moveTo((v.x + .1) * T, (v.y + 1) * T); ctx.lineTo((v.x + .9) * T, (v.y + 1) * T); ctx.stroke(); }
+    }
+    // hoogspanning naar het transformatorstation
+    const sub = ind.plekken.sub, links = sub.x > cx;
+    const x0 = links ? W * T : 0, x1 = (sub.x + (links ? 2.5 : .5)) * T;
+    for (let i = 0; i < b.net; i++) {
+      const yy = (sub.y + .25) * T + i * T * .32;
+      ctx.strokeStyle = C('#5F5E5A'); ctx.lineWidth = .8;
+      ctx.beginPath(); ctx.moveTo(x0, yy); ctx.lineTo(x1, yy); ctx.stroke();
+      for (let x = Math.min(x0, x1) + T; x < Math.max(x0, x1); x += T * 2.2) {
+        ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x - 2.5, yy - 2.5); ctx.lineTo(x + 2.5, yy + 2.5); ctx.moveTo(x + 2.5, yy - 2.5); ctx.lineTo(x - 2.5, yy + 2.5); ctx.stroke();
+      }
+    }
+    if (b.zee > 0) {
+      const yy = (sub.y + 1.6) * T;
+      ctx.strokeStyle = C('#185FA5'); ctx.lineWidth = 1.2; ctx.setLineDash([5, 3]);
+      ctx.beginPath(); ctx.moveTo(x0, yy); ctx.lineTo(x1, yy); ctx.stroke(); ctx.setLineDash([]);
+      label(ctx, `Wind op zee ${Math.round(b.zee)} MW →`, links ? W * T - 6 : 6, yy - 10, links ? 'right' : 'left', anim.donker);
+    }
+    if (b.imp > 0 || b.impBouw) {
+      const yy = (sub.y + 1.1) * T, xr = links ? 0 : W * T;
+      ctx.strokeStyle = C('#D85A30'); ctx.lineWidth = 1.2; ctx.setLineDash(b.imp > 0 ? [] : [3, 4]);
+      ctx.beginPath(); ctx.moveTo((sub.x + (links ? .2 : 2.8)) * T, yy); ctx.lineTo(xr, yy); ctx.stroke(); ctx.setLineDash([]);
+      label(ctx, b.imp > 0 ? `← Buurland ${Math.round(b.imp)} MW` : 'Verbinding in aanbouw', links ? 6 : W * T - 6, yy - 10, links ? 'left' : 'right', anim.donker);
+    }
+    // woningen
+    const licht = anim.donker > .3 && !anim.lichtUit;
+    for (let i = 0; i < b.vakken; i++) {
+      const v = ind.volgorde[i];
+      let f = 1;
+      if (anim.nieuwVanaf !== undefined && i >= anim.nieuwVanaf) f = Math.max(0, Math.min(1, (now - anim.nieuwStart - (i - anim.nieuwVanaf) * 25) / 500));
+      const zon = v.zonH < b.zon;
+      for (let j = 0; j < Math.ceil(f * v.hs.length); j++) {
+        const h = v.hs[j], X = (v.x + h.x) * T, Y = (v.y + h.y) * T;
+        ctx.fillStyle = C(h.c); ctx.fillRect(X, Y, h.w * T, h.h * T);
+        if (zon && j === 0) { ctx.fillStyle = C('#378ADD'); ctx.fillRect(X + 1, Y + 1, h.w * T - 2, h.h * T * .45); }
+        if (licht) { ctx.fillStyle = 'rgba(250,199,117,' + anim.donker + ')'; ctx.fillRect(X + h.w * T * .35, Y + h.h * T * .5, Math.max(2, h.w * T * .3), Math.max(2, h.h * T * .25)); }
+      }
+      if (f < 1 && f > 0) { ctx.strokeStyle = 'rgba(239,159,39,' + (1 - f) + ')'; ctx.lineWidth = 2; ctx.strokeRect(v.x * T + 1, v.y * T + 1, T - 2, T - 2); }
+    }
+    // bijzondere plekken
+    const P = ind.plekken;
+    const rect = (p, fx, fy, fw, fh, kleur) => { ctx.fillStyle = C(kleur); ctx.fillRect((p.x + fx) * T, (p.y + fy) * T, fw * T, fh * T); };
+    // gas
+    if (b.gas > 0 || b.gasBouw) {
+      const p = P.gas, n = Math.max(1, Math.min(3, Math.ceil(b.gas / 30)));
+      rect(p, .15, .9, 1.7, .9, '#888780');
+      for (let i = 0; i < n; i++) {
+        rect(p, .3 + i * .5, .15, .28, .8, '#888780');
+        if (b.rook > .02) {
+          const k = ((now / 1100) + i * .33) % 1;
+          ctx.globalAlpha = (1 - k) * .8 * Math.min(1, .3 + b.rook);
+          ctx.fillStyle = C('#F1EFE8'); ctx.beginPath(); ctx.arc((p.x + .44 + i * .5) * T + k * 6, (p.y + .1) * T - k * 10, 2 + k * 4 * (.5 + b.rook), 0, 7); ctx.fill();
+          ctx.globalAlpha = 1;
+        }
+      }
+    }
+    // bedrijven en datacenters
+    for (let i = 0; i < b.bedrijf; i++) rect(P.bedrijf, .1 + (i % 2) * 2, .1 + Math.floor(i / 2) * 1.5, 1.8, 1.3, '#B4B2A9');
+    for (let i = 0; i < b.dc; i++) {
+      rect(P.dc, .1 + i * 1.5, .15, 1.3, 1.7, '#5F5E5A');
+      ctx.fillStyle = anim.lichtUit ? C('#5F5E5A') : '#85B7EB';
+      for (let j = 0; j < 3; j++) ctx.fillRect((P.dc.x + .35 + i * 1.5) * T, (P.dc.y + .5 + j * .45) * T, T * .8, 2);
+    }
+    // transformatorstation en batterij
+    const sx = links ? 1.9 : .1;
+    rect(P.sub, sx, .1, 1, .8, '#888780');
+    for (let i = 0; i < b.bat; i++) rect(P.sub, (links ? .1 : 1.2) + (i % 3) * .58, .1 + Math.floor(i / 3) * .62, .5, .5, '#1D9E75');
+    for (let i = 0; i < b.h2; i++) { ctx.fillStyle = C('#5DCAA5'); ctx.beginPath(); ctx.arc((P.h2.x + .5 + (i % 2)) * T, (P.h2.y + .5 + Math.floor(i / 2)) * T, T * .38, 0, 7); ctx.fill(); }
+    // kerncentrales
+    ['kern1', 'kern2'].forEach((n, i) => {
+      const k = b.kern[i]; if (!k) return;
+      const p = P[n], X = p.x * T, Y = p.y * T, w = p.w * T, h = p.h * T;
+      if (k.st === 'bouw') {
+        ctx.setLineDash([4, 3]); ctx.strokeStyle = C('#BA7517'); ctx.lineWidth = 1.2; ctx.strokeRect(X + 5, Y + 5, w - 10, h - 10); ctx.setLineDash([]);
+        ctx.beginPath(); ctx.moveTo(X + w * .3, Y + h - 6); ctx.lineTo(X + w * .3, Y + 8); ctx.lineTo(X + w * .85, Y + 8); ctx.stroke();
+        label(ctx, `nog ${k.over} jr`, X + w / 2, Y + h * .62, 'center', anim.donker);
+      } else {
+        ctx.fillStyle = C('#AFA9EC'); ctx.beginPath(); ctx.arc(X + w * .35, Y + h * .62, T * .75, Math.PI, 0); ctx.fill();
+        ctx.fillRect(X + w * .35 - T * .75, Y + h * .62, T * 1.5, T * .45);
+        ctx.fillStyle = C('#D3D1C7'); ctx.beginPath(); ctx.moveTo(X + w * .62, Y + h - 6); ctx.lineTo(X + w * .7, Y + 8); ctx.lineTo(X + w * .86, Y + 8); ctx.lineTo(X + w * .94, Y + h - 6); ctx.fill();
+      }
+    });
+    // boerderijen
+    ind.boerderijen.forEach((f, i) => {
+      const X = f.x * T, Y = f.y * T;
+      ctx.fillStyle = C('#B85C38'); ctx.fillRect(X + T * .1, Y + T * .15, T * .42, T * .7);      // schuur
+      ctx.fillStyle = C('#F5C4B3'); ctx.fillRect(X + T * .58, Y + T * .45, T * .32, T * .32);     // woonhuis
+      if (i >= 1 && i <= 4 && (i - 1) < b.mest + b.mestBouw) {
+        ctx.fillStyle = C(i - 1 < b.mest ? '#97C459' : '#D3D1C7');
+        ctx.beginPath(); ctx.arc(X + T * .74, Y + T * .28, T * .2, Math.PI, 0); ctx.fill();
+        ctx.fillRect(X + T * .54, Y + T * .28, T * .4, T * .06);
+      }
+    });
+    // zonneweide
+    for (let i = 0; i < b.weide; i++) {
+      const [x, y] = ind.weide[i];
+      ctx.fillStyle = C('#185FA5');
+      for (let r = 0; r < 3; r++) ctx.fillRect(x * T + T * .1, y * T + T * (.12 + r * .3), T * .8, T * .18);
+    }
+    // boerenturbines
+    for (let i = 0; i < b.boerTurb; i++) {
+      const u = ind.boerTurb[i]; if (!u) continue;
+      const X = u.x * T + T / 2, Y = u.y * T + T / 2, inBouw = i >= b.boerTurb - b.boerBouw;
+      ctx.strokeStyle = C('#5F5E5A'); ctx.lineWidth = 1.3; ctx.beginPath(); ctx.moveTo(X, Y + T * .45); ctx.lineTo(X, Y - T * .1); ctx.stroke();
+      if (inBouw) continue;
+      ctx.strokeStyle = C('#FFFFFF'); ctx.lineWidth = 1.6;
+      const a0 = (anim.turbHoek || 0) + i * 2.1;
+      for (let j = 0; j < 3; j++) { const a = a0 + j * 2.094; ctx.beginPath(); ctx.moveTo(X, Y - T * .1); ctx.lineTo(X + Math.cos(a) * T * .5, Y - T * .1 + Math.sin(a) * T * .5); ctx.stroke(); }
+    }
+    // windturbines
+    for (let i = 0; i < Math.min(12, b.turb + b.turbBouw); i++) {
+      const u = ind.turbines[i]; if (!u) continue;
+      const X = u.x * T + T / 2, Y = u.y * T + T / 2, inBouw = i >= b.turb;
+      ctx.strokeStyle = C('#5F5E5A'); ctx.lineWidth = 1.3; ctx.beginPath(); ctx.moveTo(X, Y + T * .45); ctx.lineTo(X, Y - T * .1); ctx.stroke();
+      if (inBouw) continue;
+      ctx.strokeStyle = C('#FFFFFF'); ctx.lineWidth = 1.6;
+      const a0 = (anim.turbHoek || 0) + i * 1.3;
+      for (let j = 0; j < 3; j++) { const a = a0 + j * 2.094; ctx.beginPath(); ctx.moveTo(X, Y - T * .1); ctx.lineTo(X + Math.cos(a) * T * .5, Y - T * .1 + Math.sin(a) * T * .5); ctx.stroke(); }
+    }
+    if (b.vol) label(ctx, 'Geen ruimte meer voor nieuwe woningen', W * T / 2, 14, 'center', anim.donker);
+    ctx.restore();
+    return { T, ox, oy };
+  }
+
+  // ---------- wat staat er op dit punt van de kaart? ----------
+  function watIs(s, gx, gy) {
+    if (gx < 0 || gy < 0 || gx >= W || gy >= H) return null;
+    const ind = indeling(s.seed), b = beeld(s), P = ind.plekken, c = s.cap;
+    const r = x => Math.round(x);
+    for (let i = 0; i < Math.min(12, b.turb + b.turbBouw); i++) {
+      const u = ind.turbines[i];
+      if (Math.hypot(gx - (u.x + .5), gy - (u.y + .4)) < .65) return i < b.turb ? 'Windturbine · 4 MW' : 'Windturbine in aanbouw';
+    }
+    for (let i = 0; i < b.boerTurb; i++) {
+      const u = ind.boerTurb[i];
+      if (u && Math.hypot(gx - (u.x + .5), gy - (u.y + .4)) < .65) return i >= b.boerTurb - b.boerBouw ? 'Windturbine van de boerencoöperatie (in aanbouw)' : 'Windturbine van de boerencoöperatie · 4 MW';
+    }
+    const vk = K(Math.floor(gx), Math.floor(gy));
+    const fi = ind.boerderijen.findIndex(f => K(f.x, f.y) === vk);
+    if (fi >= 0) {
+      const vg = fi >= 1 && fi <= 4 && fi - 1 < b.mest + b.mestBouw;
+      return vg ? (fi - 1 < b.mest ? 'Boerderij met mestvergister · groen gas voor de gascentrale' : 'Boerderij · mestvergister in aanbouw') : 'Boerderij';
+    }
+    const wi = ind.weide.findIndex(([x, y]) => K(x, y) === vk);
+    if (wi >= 0) return wi < b.weide ? `Zonneweide bij de boerderij · ${r(s.zonWeide)} MWp in totaal` : 'Weiland';
+    const op = p => gx >= p.x && gx < p.x + p.w && gy >= p.y && gy < p.y + p.h;
+    for (const [n, i] of [['kern1', 0], ['kern2', 1]]) {
+      const k = b.kern[i];
+      if (op(P[n]) && k) return k.st === 'kern' ? 'Kerncentrale · 30 MW (levert 27 MW)' : `Kerncentrale in aanbouw · nog ${k.over} jaar`;
+    }
+    if (op(P.gas) && (b.gas > 0 || b.gasBouw)) return `Gascentrale · ${r(b.gas)} MW${b.gasBouw ? ' (+ uitbreiding in aanbouw)' : ''}`;
+    if (op(P.bedrijf) && b.bedrijf) return 'Bedrijventerrein';
+    if (op(P.dc) && b.dc) return b.dc > 1 ? `${b.dc} datacenters` : 'Datacenter';
+    if (op(P.sub)) return b.bat ? `Transformatorstation met batterij · ${r(c.batVerm)} MW, ${r(c.batCap)} MWh` : 'Transformatorstation: hier komt de hoogspanning de gemeente in';
+    if (op(P.h2) && b.h2) return `Waterstof · elektrolyser ${r(c.elektrolyse)} MW, centrale ${r(c.h2centrale)} MW`;
+    if (ind.binnen(gx - .5, gy - .5)) return b.zonWater > 0 ? `Meer met zonnepark op water · ${r(c.zonWater)} MWp` : 'Meer';
+    // lijnen naar buiten
+    const sub = P.sub, links = sub.x > cx;
+    const tussen = links ? gx > sub.x + 2 : gx < sub.x + 1;
+    if (tussen) {
+      for (let i = 0; i < b.net; i++) if (Math.abs(gy - (sub.y + .25 + i * .32)) < .18) return `Hoogspanningslijn · het net kan ${r(c.net)} MW vervoeren`;
+      if (b.zee > 0 && Math.abs(gy - (sub.y + 1.6)) < .25) return `Kabel naar wind op zee · ${r(b.zee)} MW`;
+    }
+    if ((b.imp > 0 || b.impBouw) && Math.abs(gy - (sub.y + 1.1)) < .25 && (links ? gx < sub.x + .2 : gx > sub.x + 2.8))
+      return b.imp > 0 ? `Verbinding met buurland · ${r(b.imp)} MW` : 'Verbinding met buurland in aanbouw';
+    const i = ind.plek.get(K(Math.floor(gx), Math.floor(gy)));
+    if (i !== undefined && i < b.vakken) return `Woonwijk · ±${HH_PER_VAK} huishoudens${ind.volgorde[i].zonH < b.zon ? ' · met zonnepanelen' : ''}`;
+    return null;
+  }
+
+  function label(ctx, tekst, x, y, uitlijn, donker) {
+    ctx.font = '600 11px system-ui, sans-serif';
+    const w = ctx.measureText(tekst).width + 10;
+    const lx = uitlijn === 'right' ? x - w : uitlijn === 'center' ? x - w / 2 : x;
+    ctx.fillStyle = donker > .5 ? 'rgba(44,44,42,.85)' : 'rgba(255,255,255,.88)';
+    ctx.fillRect(lx, y - 8, w, 16);
+    ctx.fillStyle = donker > .5 ? '#F1EFE8' : '#2C2C2A';
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText(tekst, lx + 5, y);
+  }
+
+  return { indeling, beeld, teken, watIs, HH_PER_VAK };
+})();
+
+</script>
+<script>
+const Vragen = (function () {
+  'use strict';
+  const E = Engine;
+  const f = (x, d) => E.fmt(x, d);
+  const rond = (x, n) => { if (x === 0) return 0; const m = Math.pow(10, n - 1 - Math.floor(Math.log10(Math.abs(x)))); return Math.round(x * m) / m; };
+  const toon = x => { const r = rond(x, 3); return r.toLocaleString('nl-NL', { maximumFractionDigits: 6 }); };
+
+  // elke sjabloon: (r = random 0..1, s = spelstaat, kies = kies uit lijst) -> vraag
+  const SJABLONEN = [
+    (r, s, kies) => {
+      const n = kies([400, 600, 800, 1000, 1200, 1500]), e = kies([2500, 2800, 3000, 3200, 3500]);
+      const a = n * e / 1e6;
+      return { hint: ['aantal huishoudens en het verbruik per huishouden in kWh', 'totale energie in GWh', 'E_totaal = aantal × E_per_huishouden; daarna kWh → GWh (÷ 10⁶)'], onderwerp: 'Energie', tekst: `Een nieuwe wijk heeft ${f(n, 0)} huishoudens die elk gemiddeld ${f(e, 0)} kWh per jaar gebruiken. Hoeveel GWh is dat samen per jaar?`, eenheid: 'GWh', antwoord: a,
+        uitleg: `${f(n, 0)} × ${f(e, 0)} kWh = ${toon(n * e)} kWh. 1 GWh = 10⁶ kWh, dus ${toon(a)} GWh.` };
+    },
+    (r, s, kies) => {
+      const n = kies([200, 300, 500, 800]), e = kies([2700, 3000, 3600]), wp = kies([400, 420, 450]), opb = kies([0.85, 0.9]);
+      const perPaneel = wp * opb, a = n * e / perPaneel;
+      return { hint: ['vermogen per paneel (Wp), opbrengst per Wp (kWh), aantal huishoudens en hun verbruik', 'aantal panelen', 'E_paneel = Wp × kWh per Wp; aantal = E_totaal ÷ E_paneel'], onderwerp: 'Zon', tekst: `Een zonnepaneel van ${wp} Wp levert in Nederland ${f(opb, 2)} kWh per Wp per jaar. Hoeveel panelen zijn nodig voor ${n} huishoudens van elk ${f(e, 0)} kWh per jaar?`, eenheid: 'panelen', antwoord: a,
+        uitleg: `Eén paneel: ${wp} × ${f(opb, 2)} = ${toon(perPaneel)} kWh per jaar. Nodig: ${f(n, 0)} × ${f(e, 0)} = ${toon(n * e)} kWh. ${toon(n * e)} / ${toon(perPaneel)} ≈ ${toon(a)} panelen.` };
+    },
+    (r, s, kies) => {
+      const P = kies([3, 4, 5]), t = kies([2400, 2600, 2800, 3000, 3200]);
+      const a = P * t / 1000;
+      return { hint: ['vermogen P in MW en het aantal vollasturen t in h', 'energie E in GWh', 'E = P · t (MW × h = MWh); daarna MWh → GWh (÷ 1000)'], onderwerp: 'Wind', tekst: `Een windturbine van ${P} MW draait gemiddeld ${f(t, 0)} vollasturen per jaar. Hoeveel GWh levert hij per jaar?`, eenheid: 'GWh', antwoord: a,
+        uitleg: `E = P × t = ${P} MW × ${f(t, 0)} h = ${f(P * t, 0)} MWh = ${toon(a)} GWh. Vollasturen: alsof de turbine zoveel uur op vol vermogen draait.` };
+    },
+    (r, s, kies) => {
+      const v = kies([4, 5, 6]), P = kies([0.4, 0.5, 0.6, 0.8]), k = kies([2, 1.5, 0.5]);
+      const a = P * k * k * k;
+      return { hint: ['vermogen bij de eerste windsnelheid en de nieuwe windsnelheid', 'nieuw vermogen in MW', 'factor = (v_nieuw ÷ v_oud)³; P_nieuw = P_oud × factor'], onderwerp: 'Wind', voorkennis: 'Het vermogen van een windturbine is evenredig met de windsnelheid tot de derde macht: P ∝ v³. Waait het 2 keer zo hard, dan wordt het vermogen 2³ = 8 keer zo groot.',
+        tekst: `Een windturbine levert ${f(P, 1)} MW bij een windsnelheid van ${v} m/s. Hoeveel MW levert hij bij ${f(v * k, 1)} m/s?`, eenheid: 'MW', antwoord: a,
+        uitleg: `De snelheid wordt ${f(k, 1)} keer zo groot, dus het vermogen ${f(k, 1)}³ = ${toon(k * k * k)} keer: ${f(P, 1)} × ${toon(k * k * k)} = ${toon(a)} MW.` };
+    },
+    (r, s, kies) => {
+      const eta = kies([40, 45, 50, 55, 60]), E2 = kies([20, 30, 40, 50, 60]);
+      const a = E2 / (eta / 100);
+      return { hint: ['rendement η en de nuttige (elektrische) energie', 'toegevoerde energie in GWh', 'η = E_nuttig ÷ E_in, dus E_in = E_nuttig ÷ η (η als decimaal getal)'], onderwerp: 'Rendement', tekst: `Een gascentrale met een rendement van ${eta} % levert ${E2} GWh elektrische energie. Hoeveel GWh chemische energie uit aardgas is daarvoor nodig?`, eenheid: 'GWh', antwoord: a,
+        uitleg: `η = E_nuttig / E_in, dus E_in = ${E2} / ${f(eta / 100, 2)} = ${toon(a)} GWh. De rest (${toon(a - E2)} GWh) gaat verloren als warmte.` };
+    },
+    (r, s, kies) => {
+      const C = s.cap.batCap >= 20 ? s.cap.batCap : kies([20, 40, 60, 80]), P = kies([5, 8, 10, 12, 15]);
+      const a = C / P;
+      return { hint: ['capaciteit in MWh en vermogen in MW', 'tijd in uur', 'E = P · t, dus t = E ÷ P'], onderwerp: 'Opslag', tekst: `Een batterij heeft een capaciteit van ${f(C, 0)} MWh. Hoeveel uur kan hij een vraag van ${P} MW leveren?`, eenheid: 'uur', antwoord: a,
+        uitleg: `t = E / P = ${f(C, 0)} MWh / ${P} MW = ${toon(a)} h. Let op het verschil: MWh is energie (capaciteit), MW is vermogen.` };
+    },
+    (r, s, kies) => {
+      const d = kies([120, 150, 160, 200]), C = kies([10, 20, 40]);
+      const a = C * 1e6 / d / 1000;
+      return { hint: ['energiedichtheid in Wh/kg en de capaciteit in MWh', 'massa in ton', 'MWh → Wh (× 10⁶); massa = E ÷ energiedichtheid; kg → ton (÷ 1000)'], onderwerp: 'Opslag', tekst: `Een batterijtype heeft een energiedichtheid van ${d} Wh/kg. Hoeveel ton batterij is nodig voor ${C} MWh?`, eenheid: 'ton', antwoord: a,
+        uitleg: `${C} MWh = ${toon(C * 1e6)} Wh. Massa = ${toon(C * 1e6)} / ${d} = ${toon(C * 1e6 / d)} kg = ${toon(a)} ton. Kijk naar de eenheid: Wh per kg, dus delen door de energiedichtheid geeft kg.` };
+    },
+    (r, s, kies) => {
+      const a1 = kies([65, 70, 75]), b1 = kies([85, 90, 95]), c1 = kies([45, 50, 55]);
+      const a = a1 * b1 * c1 / 10000;
+      return { hint: ['drie rendementen in procent', 'totaal rendement in procent', 'η_totaal = η₁ × η₂ × η₃ (eerst omrekenen naar decimale getallen)'], onderwerp: 'Rendement', tekst: `Stroom wordt opgeslagen als waterstof. Elektrolyse heeft een rendement van ${a1} %, opslag ${b1} % en terug naar stroom ${c1} %. Hoeveel procent van de stroom blijft over?`, eenheid: '%', antwoord: a,
+        uitleg: `Rendementen vermenigvuldig je: ${f(a1 / 100, 2)} × ${f(b1 / 100, 2)} × ${f(c1 / 100, 2)} = ${toon(a / 100)}, dus ${toon(a)} %.` };
+    },
+    (r, s, kies) => {
+      const k = kies([2, 3, 5, 10]);
+      return { hint: ['de spanning wordt k keer zo groot, het vermogen blijft gelijk', 'hoeveel keer kleiner het verlies wordt', 'I = P ÷ U en P_verlies = I² · R'], onderwerp: 'Transport', tekst: `Een hoogspanningskabel transporteert hetzelfde vermogen, maar de spanning wordt ${k} keer zo hoog. Hoeveel keer kleiner wordt het energieverlies in de kabel?`, eenheid: 'keer', antwoord: k * k,
+        uitleg: `I = P / U, dus de stroom wordt ${k} keer zo klein. Het verlies is P_verlies = I² · R, dus ${k}² = ${k * k} keer zo klein.` };
+    },
+    (r, s, kies) => {
+      const c = kies([3, 3.5, 4]), Q = kies([20, 25, 30, 36]);
+      const a = Q * 1e9 / 3.6e6 / c;
+      return { hint: ['COP en de geleverde warmte in GJ', 'elektrische energie in kWh', 'GJ → MJ (× 1000) → kWh (÷ 3,6); E_elektrisch = Q ÷ COP'], onderwerp: 'Warmtepomp', tekst: `Een warmtepomp met COP ${f(c, 1)} levert een huis ${Q} GJ warmte per jaar. Hoeveel kWh elektriciteit kost dat? (1 kWh = 3,6 MJ)`, eenheid: 'kWh', antwoord: a,
+        uitleg: `${Q} GJ = ${toon(Q * 1e3)} MJ = ${toon(Q * 1e3 / 3.6)} kWh warmte. COP = Q / E_elektrisch, dus E = ${toon(Q * 1e3 / 3.6)} / ${f(c, 1)} = ${toon(a)} kWh.` };
+    },
+    (r, s, kies) => {
+      const Q = kies([20, 25, 30, 40]);
+      const a = Q * 1000 / 32;
+      return { hint: ['warmte in GJ en de verbrandingswarmte in MJ/m³', 'volume gas in m³', 'GJ → MJ (× 1000); V = E ÷ verbrandingswarmte (kijk naar de eenheid MJ/m³)'], onderwerp: 'Verbranding', tekst: `Een huis met een cv-ketel gebruikt ${Q} GJ warmte per jaar. Aardgas heeft een verbrandingswarmte van 32 MJ/m³. Hoeveel m³ gas is nodig (ga uit van een rendement van 100 %)?`, eenheid: 'm³', antwoord: a,
+        uitleg: `${Q} GJ = ${f(Q * 1000, 0)} MJ. ${f(Q * 1000, 0)} MJ / 32 MJ/m³ = ${toon(a)} m³. De eenheid MJ/m³ vertelt je dat je door de verbrandingswarmte moet delen.` };
+    },
+    (r, s, kies) => {
+      const k = kies([0.35, 0.4, 0.45]), E2 = s.laatste && s.laatste.gasMWh > 5000 ? Math.round(s.laatste.gasMWh / 1000) : kies([20, 40, 60]);
+      const a = k * E2;
+      return { hint: ['uitstoot in kg per kWh en de energie in GWh', 'CO₂ in kton', 'GWh → kWh (× 10⁶); massa = kWh × kg per kWh; kg → kton (÷ 10⁶)'], onderwerp: 'CO₂', tekst: `Je gascentrale stoot ${f(k, 2)} kg CO₂ uit per kWh en leverde ${E2} GWh. Hoeveel kton CO₂ is dat?`, eenheid: 'kton', antwoord: a,
+        uitleg: `${E2} GWh = ${toon(E2 * 1e6)} kWh. × ${f(k, 2)} kg = ${toon(a * 1e6)} kg = ${toon(a)} kton (1 kton = 10⁶ kg).` };
+    },
+    (r, s, kies) => {
+      const n = kies([500, 800, 1200, 2000]), P = kies([7.4, 11, 3.7]);
+      const a = n * P / 1000;
+      return { hint: ['aantal auto’s en het laadvermogen per auto in kW', 'totaal vermogen in MW', 'P_totaal = aantal × P_per_auto; kW → MW (÷ 1000)'], onderwerp: 'Vermogen', tekst: `Om 18 uur zetten ${f(n, 0)} mensen tegelijk hun elektrische auto aan de lader, elk met ${f(P, 1)} kW. Hoeveel MW extra vraag is dat?`, eenheid: 'MW', antwoord: a,
+        uitleg: `${f(n, 0)} × ${f(P, 1)} kW = ${toon(n * P)} kW = ${toon(a)} MW. Daarom helpt slim laden: niet iedereen tegelijk.` };
+    },
+    (r, s, kies) => {
+      const Q1 = kies([40, 45, 50]), Q2 = kies([25, 28, 30]), c = kies([3, 4]);
+      const a = (Q1 - Q2) * 1e9 / 3.6e6 / c;
+      return { hint: ['warmtevraag voor en na isolatie in GJ en de COP', 'bespaarde elektrische energie in kWh', 'bespaarde warmte = Q_voor − Q_na; GJ → kWh (× 1000 ÷ 3,6); E = Q ÷ COP'], onderwerp: 'Isolatie', voorkennis: 'Isoleren betekent minder warmteverlies door muren, dak, vloer en ramen. Het huis heeft dan minder warmte nodig, dus de warmtepomp hoeft minder te werken.',
+        tekst: `Na isolatie daalt de warmtevraag van een huis van ${Q1} naar ${Q2} GJ per jaar. De warmtepomp heeft een COP van ${c}. Hoeveel kWh elektriciteit bespaar je per jaar? (1 kWh = 3,6 MJ)`, eenheid: 'kWh', antwoord: a,
+        uitleg: `Besparing warmte: ${Q1 - Q2} GJ = ${toon((Q1 - Q2) * 1e3 / 3.6)} kWh. Elektriciteit: ${toon((Q1 - Q2) * 1e3 / 3.6)} / ${c} = ${toon(a)} kWh.` };
+    },
+    (r, s, kies) => {
+      const P = kies([10, 20, 30]), eta = kies([50, 55, 60]);
+      const a = P * 1e6 / (eta / 100) / 10.8e6;
+      return { hint: ['elektrisch vermogen in MW, rendement en verbrandingswarmte in MJ/m³', 'debiet in m³/s', 'P_in = P_uit ÷ η; MW = MJ per seconde; debiet = P_in ÷ verbrandingswarmte'], onderwerp: 'Debiet', tekst: `Een waterstofcentrale levert ${P} MW elektrisch vermogen met een rendement van ${eta} %. Waterstof heeft een verbrandingswarmte van 10,8 MJ/m³. Welk debiet waterstof (in m³ per seconde) is nodig?`, eenheid: 'm³/s', antwoord: a,
+        uitleg: `Nodig chemisch vermogen: ${P} / ${f(eta / 100, 2)} = ${toon(P / (eta / 100))} MW = ${toon(P / (eta / 100))} MJ per seconde. Debiet = ${toon(P / (eta / 100))} / 10,8 = ${toon(a)} m³/s.` };
+    },
+  ];
+
+  function voorJaar(s) {
+    // vaste, per speler geschudde volgorde: eerst alle sjablonen één keer
+    const r0 = E.mulberry32((s.seed ^ 0x9e3779b9) >>> 0);
+    // eerst de eenvoudigere vragen (energie, wind, opslag, vermogen, warmtepomp), daarna de rest
+    const makkelijk = [0, 2, 5, 12, 9];
+    const schud = a => a.map(x => [r0(), x]).sort((p, q) => p[0] - q[0]).map(p => p[1]);
+    const volg = schud(makkelijk).concat(schud(SJABLONEN.map((_, i) => i).filter(i => !makkelijk.includes(i))));
+    const t = s.jaar - E.START;
+    const idx = volg[t % volg.length];
+    const r = E.mulberry32((s.seed * 31 + s.jaar * 7919) >>> 0);
+    const kies = a => a[Math.floor(r() * a.length)];
+    return Object.assign({ idx }, SJABLONEN[idx](r, s, kies));
+  }
+
+  function leesGetal(txt) {
+    if (txt == null) return NaN;
+    let t = String(txt).trim().replace(/\s+/g, '').replace(/·/g, '*');
+    if (/^[-+]?\d{1,3}(\.\d{3})+(,\d+)?$/.test(t)) t = t.replace(/\./g, '');   // 1.200,5 -> 1200,5
+    t = t.replace(',', '.');
+    const m = t.match(/^([-+]?\d*\.?\d+)(?:(?:[x×*]10\^?([-+]?\d+))|(?:e([-+]?\d+)))?/i);
+    if (!m) return NaN;
+    const exp = m[2] !== undefined ? +m[2] : m[3] !== undefined ? +m[3] : 0;
+    return parseFloat(m[1]) * Math.pow(10, exp);
+  }
+
+  function controleer(v, invoer) {
+    const x = leesGetal(invoer);
+    if (!isFinite(x)) return null;
+    return Math.abs(x - v.antwoord) <= Math.max(0.04 * Math.abs(v.antwoord), 1e-9);
+  }
+
+  return { voorJaar, controleer, leesGetal, toon, aantal: SJABLONEN.length };
+})();
+
+</script>
+<script>
+(function () {
+  'use strict';
+  const E = Engine;
+  const OPSLAG = 'blackout_spel_v2', BEST = 'blackout_best_v1';
+  // ---------- namen: één gemeente en wethouder per speler (bewaard in deze browser) ----------
+  const SPELER = 'blackout_speler_v1';
+  const STAM = ['Watten', 'Volters', 'Joule', 'Amper', 'Ohmen', 'Tesla', 'Faraday', 'Kelvin', 'Hertzen', 'Coulom', 'Lorentz', 'Edisons'];
+  const UITGANG = ['veen', 'hoek', 'kerk', 'wolde', 'dijk', 'horst', 'dam', 'broek', 'zijl', 'loo', 'wijk', 'hem'];
+  const VROUW = ['Femke', 'Sanne', 'Lotte', 'Emma', 'Fleur', 'Noor', 'Anouk', 'Iris', 'Julia', 'Sara', 'Lieke', 'Eva'];
+  const MAN = ['Daan', 'Bram', 'Thijs', 'Lars', 'Sem', 'Ruben', 'Jesse', 'Milan', 'Luuk', 'Stijn', 'Joris', 'Tim'];
+  const ACHTER = ['van Wattum', 'Joulsma', 'Voltman', 'de Amper', 'Ohmstra', 'Teslinga', 'Faradijk', 'Kelvinga', 'Hertzema', 'Coulomsma', 'van Lorentzen', 'Edisma'];
+  const CODETEKENS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  function maakSpeler() {
+    const r = E.mulberry32(Math.floor(Math.random() * 4294967295));
+    const kies = a => a[Math.floor(r() * a.length)];
+    const vrouw = r() < 0.5;
+    return {
+      gemeente: kies(STAM) + kies(UITGANG),
+      wethouder: (vrouw ? kies(VROUW) : kies(MAN)) + ' ' + kies(ACHTER),
+      vrouw, code: kies(CODETEKENS) + kies(CODETEKENS) + kies(CODETEKENS),
+    };
+  }
+  function speler() {
+    try { const x = JSON.parse(localStorage.getItem(SPELER)); if (x && x.gemeente) return x; } catch (e) { }
+    const x = maakSpeler();
+    try { localStorage.setItem(SPELER, JSON.stringify(x)); } catch (e) { }
+    return x;
+  }
+  let spelerNu = null;
+  const naam = () => (s && s.naam) || spelerNu || (spelerNu = speler());
+  const GEM = () => naam().gemeente;
+  const KLEUR = { zon: '#f2c14e', wind: '#5fa8d3', kern: '#8e6cbf', bat: '#4caf7a', h2: '#3cc6c6', imp: '#d08b5b', gas: '#9a8f84', tekort: '#d64545', vraag: '#1f2a2e' };
+  const STIP = {
+    zon: KLEUR.zon, zonWater: KLEUR.zon, wind: KLEUR.wind, windZee: '#2f78b0', gas: KLEUR.gas, kern: KLEUR.kern,
+    batVerm: KLEUR.bat, batCap: KLEUR.bat, elektrolyse: KLEUR.h2, h2centrale: KLEUR.h2, import: '#d08b5b', net: '#1f2a2e',
+    isolatie: '#c98b5a', slimLaden: '#c98b5a', vraagsturing: '#c98b5a',
+  };
+  const ICOON = { rustig: '🌤️', wp: '🔥', ev: '🚗', wijk: '🏘️', dc: '🖥️', bus: '🚌', bedrijf: '🏭', koud: '❄️', subsidie: '💶', gasprijs: '📈', batprijs: '🔋', zonprijs: '☀️', protest: '📢', zonneweide: '🌾', boerwind: '🚜', storing: '🔧', windstilte: '🌫️', hitte: '🌡️' };
+  const NAAM = {
+    zon: ['Zonnepanelen', 'MWp'], wind: ['Windturbines', 'MW'], gas: ['Gascentrale', 'MW'], kern: ['Kerncentrale', 'MW'],
+    zonWater: ['Zonnepark op water', 'MWp'], windZee: ['Wind op zee', 'MW'], elektrolyse: ['Elektrolyser', 'MW'],
+    h2centrale: ['Waterstofcentrale', 'MW'], import: ['Verbinding met buurland', 'MW'], net: ['Netverzwaring', 'MW'], batVerm: ['Batterij', 'MW'], batCap: ['Batterij', 'MWh'],
+  };
+
+  // fase: 'nieuwjaar' (tussenscherm met kaart) -> 'bouwen' -> 'resultaat' -> 'nieuwjaar'
+  let s = null, fase = 'bouwen', snapshot = null, nieuws = [], nieuwVanaf = 0, weergave = 'dagen';
+  let nieuwStart = 0, fx = { type: null, start: 0 };
+  const $ = id => document.getElementById(id);
+  const f = (x, d) => E.fmt(x, d);
+  const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+  function opslaan() { try { localStorage.setItem(OPSLAG, JSON.stringify({ s, fase, snapshot, nieuws, nieuwVanaf })); } catch (e) { } }
+  function laden() { try { const x = JSON.parse(localStorage.getItem(OPSLAG)); return x && x.s ? x : null; } catch (e) { return null; } }
+  function best() { try { return +localStorage.getItem(BEST) || 0; } catch (e) { return 0; } }
+  function zetBest(n) { try { if (n > best()) localStorage.setItem(BEST, String(n)); } catch (e) { } }
+
+  // ---------- start ----------
+  function toonStart() {
+    $('start').hidden = false; $('spel').hidden = true; $('einde').hidden = true;
+    const bewaard = laden();
+    $('verder').hidden = !(bewaard && !bewaard.s.over);
+    spelerNu = speler();
+    $('startnaam').innerHTML = `Je bent <b>${esc(spelerNu.wethouder)}</b>, wethouder van <b>${esc(spelerNu.gemeente)}</b>.`;
+    const b = best();
+    $('beststart').textContent = b ? `Jouw beste resultaat in deze browser: ${b} jaar.` : '';
+  }
+  function nieuwSpel(seed) {
+    if (seed === undefined) seed = Math.floor(Math.random() * 4294967295);
+    s = E.start(seed);
+    s.naam = Object.assign({}, naam());
+    fase = 'nieuwjaar'; snapshot = E.kloon(s);
+    nieuws = [];
+    nieuwVanaf = Kaart.beeld(s).vakken; nieuwStart = performance.now(); weergave = 'kaart';
+    beginSpel();
+  }
+  function verderSpelen() {
+    const x = laden(); if (!x) return nieuwSpel();
+    s = x.s; fase = x.fase || 'bouwen'; snapshot = x.snapshot || E.kloon(s); nieuws = x.nieuws || []; nieuwVanaf = x.nieuwVanaf || 0;
+    weergave = fase === 'bouwen' ? 'dagen' : 'kaart'; nieuwStart = performance.now() - 5000;
+    beginSpel();
+  }
+  function beginSpel() {
+    $('start').hidden = true; $('spel').hidden = false; $('einde').hidden = true;
+    opslaan(); render();
+  }
+
+  // ---------- acties ----------
+  function koop(id) {
+    if (fase !== 'bouwen') return;
+    if (E.koop(s, id).ok) { opslaan(); render(); }
+  }
+  function ongedaan() { if (fase !== 'bouwen') return; s = E.kloon(snapshot); opslaan(); render(); }
+  function speel() {
+    if (fase !== 'bouwen' || s.over) return;
+    E.speelJaar(s); fase = 'resultaat'; weergave = 'kaart';
+    fx = { type: s.laatste.blackout ? 'blackout' : 'avond', start: performance.now(), stil: s.laatste.ergsteDag === 'windstil' };
+    if (s.over) zetBest(E.score(s));
+    opslaan(); render();
+  }
+  function volgende() {
+    if (fase !== 'resultaat') return;
+    if (s.over) { toonEinde(); return; }
+    const voor = E.kloon(s);
+    const vakVoor = Kaart.beeld(s).vakken;
+    E.volgendJaar(s);
+    nieuws = maakNieuws(voor, s);
+    nieuwVanaf = vakVoor; nieuwStart = performance.now(); fx = { type: null, start: 0 };
+    fase = 'nieuwjaar'; weergave = 'kaart';
+    opslaan(); render();
+  }
+  function aanDeSlag() {
+    if (fase !== 'nieuwjaar' || E.moetKiezen(s)) return;
+    if (!s.vraag || s.vraag.jaar !== s.jaar) s.vraag = { jaar: s.jaar, status: 'open', invoer: '' };
+    fase = 'bouwen'; snapshot = E.kloon(s); weergave = 'dagen';
+    opslaan(); render();
+  }
+  function maakNieuws(voor, na) {
+    const n = [];
+    for (const k of Object.keys(NAAM)) {
+      const d = na.cap[k] - voor.cap[k];
+      if (d > 0) n.push(`Klaar: ${NAAM[k][0]} +${f(d, 0)} ${NAAM[k][1]}.`);
+    }
+    for (const p of na.projecten) if (p.id === 'kern') n.push(`Kerncentrale in aanbouw: nog ${p.klaarIn} jaar.`);
+    const nieuw = E.OPTIES.filter(o => o.vanaf === na.jaar).map(o => o.naam);
+    if (nieuw.length) n.push(`Nieuw te bouwen: ${nieuw.join(', ')}.`);
+    if (na.afgeroomd > 0.05) n.push(`Spaarpot vol: ${f(na.afgeroomd)} M€ gaat naar andere zaken van de gemeente.`);
+    return n;
+  }
+  function zetWeergave(w) { weergave = w; render(); }
+
+  // ---------- render ----------
+  function render() {
+    renderKop(); renderJaar(); renderBouw(); renderMeters(); renderMidden(); renderActie(); renderJaarOverlay();
+    if (groot) tekenGroot();
+  }
+
+  function boltSvg(vol) {
+    return `<svg class="bolt${vol ? ' vol' : ''}" viewBox="0 0 18 22"><path d="M11 0 1 13h6l-2 9 11-14h-6z"/></svg>`;
+  }
+
+  function renderKop() {
+    $('kop-gemeente').textContent = GEM();
+    $('kop-jaar').textContent = s.jaar;
+    $('kop-hh').textContent = f(s.hh, 0) + ' huishoudens';
+    $('kop-wethouder').textContent = 'wethouder ' + naam().wethouder;
+    let b = '';
+    for (let i = 0; i < E.P.maxBlackouts; i++) b += boltSvg(i < s.blackouts);
+    $('bolts').innerHTML = b;
+    $('bolts').title = `${s.blackouts} van ${E.P.maxBlackouts} black-outs`;
+  }
+
+  // ---------- begrippen: uitleg bij het aanwijzen ----------
+  const BEGRIP_WOORD = {
+    'transportcapaciteit': 'Het grootste vermogen (MW) dat het net kan vervoeren.',
+    'netcongestie': 'Het net zit vol: er kan niet meer vermogen door de kabels dan de transportcapaciteit.',
+    'capaciteit': 'Bij een batterij: hoeveel energie (MWh) hij kan bevatten.',
+    'vermogen': 'Hoeveel energie per seconde (MW): hoe snel je kunt leveren of laden. 1 MW = 10⁶ J/s.',
+    'vollasturen': 'Het aantal uren dat een centrale op vol vermogen zou moeten draaien om zijn jaaropbrengst te leveren.',
+    'rendement': 'Nuttige energie gedeeld door de toegevoerde energie: η = E_nuttig ÷ E_in.',
+    'energiedichtheid': 'Hoeveel energie er per kilogram (of per m³) in een stof of batterij zit.',
+    'debiet': 'Hoeveel volume per seconde door een leiding stroomt (m³/s).',
+    'verbrandingswarmte': 'Hoeveel energie vrijkomt bij het verbranden van 1 m³ of 1 kg brandstof.',
+    'biogas': 'Gas uit mest of plantenresten. Het telt als CO₂-neutraal: de planten namen die CO₂ eerder op.',
+    'groene gas': 'Gas uit mest of plantenresten. Het telt als CO₂-neutraal: de planten namen die CO₂ eerder op.',
+    'elektrolyse': 'Met stroom water splitsen in waterstof en zuurstof.',
+    'waterstof': 'Gas dat je met stroom kunt maken en later weer kunt verbranden of in een brandstofcel kunt gebruiken.',
+  };
+  const BEGRIP_EENHEID = {
+    'MWh': 'Energie: 1 MWh is 1 MW gedurende 1 uur.', 'GWh': 'Energie: 1 GWh = 1000 MWh.', 'kWh': 'Energie: 1 kWh = 3,6 MJ.',
+    'MWp': 'Piekvermogen van zonnepanelen: wat ze leveren in volle zon. Gemiddeld is het veel minder.',
+    'MW': 'Vermogen: hoeveel energie per seconde. 1 MW = 10⁶ J/s.', 'COP': 'Coefficient of performance: geleverde warmte ÷ gebruikte elektrische energie.',
+    'kton': '1 kiloton = 10⁶ kg.',
+  };
+  const BEGRIP_RE = new RegExp('\\b(' + Object.keys(BEGRIP_EENHEID).join('|') + ')\\b|(' + Object.keys(BEGRIP_WOORD).join('|') + ')', 'gi');
+  function begrippen(tekst) {
+    return esc(tekst).replace(BEGRIP_RE, (m, eenh, woord) => {
+      const uitleg = eenh ? BEGRIP_EENHEID[eenh] : BEGRIP_WOORD[woord.toLowerCase()];
+      if (!uitleg || (eenh && !BEGRIP_EENHEID[m])) return m;
+      return `<span class="begrip" data-tip="${esc(uitleg)}">${m}</span>`;
+    });
+  }
+
+  function beloning() { return 0.04 * E.inkomen(s) * (1 + 0.5 * Math.min(s.streak || 0, 4)); }
+  function renderVraag() {
+    const st = s.vraag, v = Vragen.voorJaar(s), g = s.gebeurtenis || {};
+    let html = `<div class="icoon">🧮</div><div style="flex:1;min-width:0">`;
+    if (st.status === 'open') {
+      const bel = beloning() * (st.hint ? 0.5 : 1);
+      html += `<div class="titel">Rekenvraag · ${esc(v.onderwerp)} <span class="vraagbeloning">goed = +${f(bel)} M€${s.streak ? ` (reeks ${s.streak + 1})` : ''}${st.hint ? ' · met hint' : ''}</span></div>
+        ${v.voorkennis ? `<div class="voorkennis">${begrippen(v.voorkennis)}</div>` : ''}
+        <div class="tekst">${begrippen(v.tekst)}</div>
+        ${st.hint ? `<ol class="hintstappen"><li><b>Gegeven:</b> ${begrippen(v.hint[0])}</li><li><b>Gevraagd:</b> ${begrippen(v.hint[1])}</li><li><b>Formule:</b> ${begrippen(v.hint[2])}</li><li><b>Reken uit</b> en controleer of je antwoord in ${esc(v.eenheid)} is.</li></ol>` : ''}
+        <div class="vraaginvoer"><input id="vraag-in" inputmode="decimal" autocomplete="off" placeholder="antwoord" value="${esc(st.invoer || '')}"><span>${esc(v.eenheid)}</span>
+        <button class="knop klein-knop" id="vraag-ok">Controleer</button>${st.hint ? '' : '<button class="uitlegknop" id="vraag-hint">Hint (halve beloning)</button>'}<button class="uitlegknop" id="vraag-over">Overslaan</button></div>
+        <div class="vraagfout" id="vraag-fout"></div>`;
+    } else if (st.status === 'goed') {
+      html += `<div class="titel goedtekst">✓ Goed! +${f(st.beloning)} M€${s.streak > 1 ? ` · reeks van ${s.streak}` : ''}</div><div class="klein">${begrippen(v.uitleg)}</div><div class="klein evtitel">${esc(g.titel || '')}</div>`;
+    } else if (st.status === 'fout') {
+      html += `<div class="titel fouttekst">Helaas: het antwoord is ${Vragen.toon(v.antwoord)} ${esc(v.eenheid)}</div><div class="klein">${begrippen(v.uitleg)}</div><div class="klein evtitel">${esc(g.titel || '')}</div>`;
+    } else {
+      html += `<div class="titel">${esc(g.titel || '')}</div><div class="klein">Rekenvraag overgeslagen.</div>`;
+    }
+    $('jaarkaart').innerHTML = html + '</div>';
+    if (st.status !== 'open') return;
+    const inp = $('vraag-in');
+    inp.addEventListener('input', () => { st.invoer = inp.value; $('vraag-fout').textContent = ''; });
+    const ok = () => {
+      const goed = Vragen.controleer(v, inp.value);
+      if (goed === null) { $('vraag-fout').textContent = 'Typ een getal, bijvoorbeeld 12,5 of 3,2·10^4.'; return; }
+      st.status = goed ? 'goed' : 'fout';
+      st.beloning = E.rekenvraagResultaat(s, goed, st.hint ? 0.5 : 1);
+      opslaan(); render();
+    };
+    $('vraag-ok').addEventListener('click', ok);
+    if ($('vraag-hint')) $('vraag-hint').addEventListener('click', () => { st.hint = true; opslaan(); render(); setTimeout(() => { const i = $('vraag-in'); if (i) i.focus(); }, 0); });
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); ok(); } });
+    $('vraag-over').addEventListener('click', () => { st.status = 'over'; E.rekenvraagResultaat(s, false); opslaan(); render(); });
+  }
+
+  function renderJaar() {
+    if (fase === 'bouwen' && s.vraag && s.vraag.jaar === s.jaar) return renderVraag();
+    const g = s.gebeurtenis || { titel: '', tekst: '' };
+    let keuze = '';
+    if (g.opties && g.gekozen != null) keuze = `<div class="gekozen">Jouw keuze: <b>${esc(g.opties[g.gekozen].label)}</b> · ${esc(g.opties[g.gekozen].uitleg)}</div>`;
+    $('jaarkaart').innerHTML = `<div class="icoon">${ICOON[g.id] || '🏛️'}</div>
+      <div style="flex:1;min-width:0"><div class="titel">${esc(g.titel)}</div><div class="tekst">${esc(g.tekst)}</div>${keuze}</div>`;
+  }
+
+  // ---------- tussenscherm: de gebeurtenis van het nieuwe jaar ----------
+  function renderJaarOverlay() {
+    const toon = fase === 'nieuwjaar' && !$('spel').hidden && $('einde').hidden;
+    $('jaaroverlay').hidden = !toon;
+    if (!toon) return;
+    const g = s.gebeurtenis || { titel: '', tekst: '' };
+    let keuze = '';
+    if (g.opties) {
+      keuze = g.gekozen == null
+        ? `<div class="keuzes">${g.opties.map((o, i) => `<button class="keuze" data-kies="${i}" ${E.kanKiezen(s, i) ? '' : 'disabled'}><b>${esc(o.label)}</b><small>${esc(o.uitleg)}${E.kanKiezen(s, i) ? '' : ' · te weinig geld'}</small></button>`).join('')}</div>`
+        : `<div class="gekozen">Jouw keuze: <b>${esc(g.opties[g.gekozen].label)}</b> · ${esc(g.opties[g.gekozen].uitleg)}</div>`;
+    }
+    const wacht = E.moetKiezen(s);
+    $('jaarpaneel').innerHTML = `
+      <div class="jp-jaar">${s.jaar}</div>
+      <div class="jp-icoon">${ICOON[g.id] || '🏛️'}</div>
+      <h2>${esc(g.titel)}</h2>
+      <p class="jp-tekst">${begrippen(g.tekst)}</p>
+      ${keuze}
+      ${nieuws.length ? `<ul class="jp-nieuws">${nieuws.map(n => `<li>${begrippen(n)}</li>`).join('')}</ul>` : ''}
+      <button class="knop" id="jp-verder" ${wacht ? 'disabled' : ''}>${wacht ? 'Maak eerst een keuze' : 'Aan de slag ▶'}</button>`;
+    $('jaarpaneel').querySelectorAll('[data-kies]').forEach(b => b.addEventListener('click', () => {
+      if (E.kies(s, +b.dataset.kies)) { opslaan(); render(); }
+    }));
+    $('jp-verder').addEventListener('click', aanDeSlag);
+  }
+
+  function renderBouw() {
+    let html = '<h3>Bouwen</h3>';
+    let groep = '';
+    for (const o of E.OPTIES) {
+      if (o.vanaf && s.jaar < o.vanaf) continue;
+      if (o.groep !== groep) { groep = o.groep; html += `<div class="groep">${groep}</div>`; }
+      const c = E.kanKopen(s, o.id);
+      const kosten = o.kosten(s);
+      const nu = o.huidig(s), bouw = E.inAanbouw(s, o.veld);
+      let info;
+      if (o.id === 'slimLaden' || o.id === 'vraagsturing') info = nu ? 'Ingevoerd' : 'Nog niet ingevoerd';
+      else if (o.id === 'isolatie') info = `${nu} van ${o.max(s)} rondes`;
+      else info = `Nu ${f(nu, 0)} ${o.eenheid} · max ${f(o.max(s), 0)}`;
+      const proj = s.projecten.filter(p => p.veld === o.veld);
+      const aanbouw = proj.length ? `<div class="aanbouw">In aanbouw: +${f(bouw, 0)} ${o.eenheid} (klaar ${proj.map(p => s.jaar + p.klaarIn).filter((v, i, a) => a.indexOf(v) === i).join(', ')})</div>` : '';
+      const label = o.eenheid && o.id !== 'isolatie' ? `+${o.stap} ${o.eenheid}` : (o.id === 'isolatie' ? '+1 ronde' : 'Invoeren');
+      const prijs = o.termijnen ? `${f(kosten)} M€/jaar` : `${f(kosten)} M€`;
+      const reden = !c.ok && c.reden && c.reden !== 'Te weinig geld' ? `<div class="reden">${esc(c.reden)}</div>` : '';
+      const isNieuw = o.vanaf && s.jaar - o.vanaf < 2 ? '<span class="nieuw">nieuw</span>' : '';
+      html += `<div class="optie">
+        <span class="stip" style="background:${STIP[o.id]}"></span>
+        <div><div class="naam">${esc(o.naam)}${isNieuw}</div><div class="info uitl">${begrippen(o.uitleg)}</div><div class="info">${begrippen(info)}</div>${aanbouw}${reden}</div>
+        <button class="koop" data-koop="${o.id}" ${c.ok && fase === 'bouwen' ? '' : 'disabled'}>${label}<small>${prijs}</small></button>
+      </div>`;
+    }
+    const gekocht = Object.keys(s.gekochtDitJaar || {}).length > 0;
+    if (fase === 'bouwen' && gekocht) html += `<button class="ongedaan" id="ongedaan">Aankopen van dit jaar ongedaan maken</button>`;
+    const box = $('bouw'); const top = box.scrollTop;
+    box.innerHTML = html; box.scrollTop = top;
+    box.querySelectorAll('[data-koop]').forEach(b => b.addEventListener('click', () => koop(b.dataset.koop)));
+    const og = $('ongedaan'); if (og) og.addEventListener('click', ongedaan);
+  }
+
+  let huidigeRes = null;
+  function resultaat() {
+    if (fase === 'resultaat' && s.laatste) return { res: s.laatste, verwacht: false };
+    return { res: E.simuleer(s, true), verwacht: true };
+  }
+
+  function renderMeters() {
+    const { res, verwacht } = resultaat();
+    huidigeRes = { res, verwacht };
+    const grens = E.co2Grens(s);
+    const volgGrens = E.co2Grens(s, s.jaar + 1);
+    const kernTermijn = s.projecten.filter(p => p.termijnenOver > 0);
+    const vast = kernTermijn.reduce((a, p) => a + p.termijn, 0);
+    const gs = verwacht ? E.geldStroom(s, res) : res.geld;
+    const ink = E.inkomen(s), kosten = -gs.netto;
+    const kostDelen = [['gas', gs.gasKosten], ['uranium', gs.kernKosten], ['import', gs.importKosten], ['onderhoud', gs.onderhoud], ['CO₂-boete', gs.boete]]
+      .filter(([, v]) => v > 0.05).map(([k, v]) => `${k} ${f(v)}`).join(', ');
+    const geldTip = [
+      `Inkomen: +${f(ink)} M€ per jaar${s.extraInkomen ? ` (waarvan ${f(s.extraInkomen)} van datacenters)` : ''}, bij het begin van elk jaar.`,
+      `${verwacht ? 'Kosten na dit jaar ≈' : 'Kosten dit jaar:'} ${f(kosten + gs.opbrengst)} M€ (${kostDelen || 'geen'})${gs.opbrengst > 0.05 ? `, verkoop overschot +${f(gs.opbrengst)}` : ''}.`,
+      vast ? `Kerncentrale in aanbouw: −${f(vast)} M€ per jaar.` : '',
+      `Spaarpot maximaal 3 jaarbudgetten (${f(3 * ink, 0)} M€).`,
+      `Balk: deel van je inkomen dat opgaat aan vaste kosten.`,
+    ].filter(Boolean).join('\n');
+    const kostVerh = (kosten + vast) / Math.max(0.1, ink);
+    const co2 = res.co2, verh = co2 / grens;
+    const co2Vul = Math.min(100, co2 / (2.2 * grens) * 100), grensPos = 1 / 2.2 * 100, dubbelPos = 2 / 2.2 * 100;
+    const netVerh = res.piek / s.cap.net;
+    const netBouw = E.inAanbouw(s, 'net');
+    const schoon = Math.max(0, res.duurzaam);
+    $('meters').innerHTML = `
+      <div class="meter" data-tip="${esc(geldTip)}"><div class="label">Geld</div>
+        <div class="waarde${s.saldo < 0 ? ' slecht' : ''}">${f(s.saldo)} M€</div>
+        <div class="balk"><div class="vul ${kostVerh > 1 ? 'slecht' : kostVerh > 0.6 ? 'warm' : ''}" style="width:${Math.min(100, kostVerh * 100)}%"></div></div></div>
+      <div class="meter" data-tip="${esc(`${verwacht ? 'Verwachte' : 'Werkelijke'} uitstoot: ${f(co2 / 1000)} kton CO₂ (${f(verh * 100, 0)} % van de grens).\nGrens ${s.jaar}: ${f(grens / 1000)} kton, volgend jaar ${f(volgGrens / 1000)} kton.\nZwart streepje: de grens. Rood streepje: 2× de grens = game over.`)}"><div class="label">CO₂ ${verwacht ? 'verwacht' : s.jaar}</div>
+        <div class="waarde${verh > 1 ? ' slecht' : ''}">${f(co2 / 1000)} kton</div>
+        <div class="balk"><div class="vul ${verh > 1.5 ? 'slecht' : verh > 1 ? 'warm' : ''}" style="width:${co2Vul}%"></div><div class="grens" style="left:${grensPos}%" data-tip="Grens ${s.jaar}: ${f(grens / 1000)} kton. Daarboven betaal je een CO₂-boete per ton (die elk jaar duurder wordt)."></div><div class="grens" style="left:${dubbelPos}%;background:var(--rood)" data-tip="2× de grens: ${f(2 * grens / 1000)} kton. Kom je hierboven, dan grijpt de provincie in: game over."></div></div></div>
+      <div class="meter" data-tip="${esc(`Piekvraag ${f(res.piek, 0)} MW van de ${f(s.cap.net, 0)} MW die het net kan vervoeren (${f(netVerh * 100, 0)} %).${netBouw ? `\n+${netBouw} MW netverzwaring in aanbouw.` : ''}\nBoven 100 %: netcongestie, dan krijgen huizen geen stroom.`)}"><div class="label">Stroomnet</div>
+        <div class="waarde${netVerh > 1 ? ' slecht' : ''}">${f(res.piek, 0)} / ${f(s.cap.net, 0)} MW</div>
+        <div class="balk"><div class="vul ${netVerh > 1 ? 'slecht' : netVerh > 0.9 ? 'warm' : ''}" style="width:${Math.min(100, netVerh * 100)}%"></div></div></div>
+      <div class="meter" data-tip="${esc(`${f(schoon * 100, 0)} % van de stroom komt van zon, wind, kern, waterstof of groen gas.\nDe rest komt van aardgas of import.\nVraag: ${f(res.vraagMWh / 1000, 0)} GWh per jaar.`)}"><div class="label">Schone stroom</div>
+        <div class="waarde">${f(schoon * 100, 0)} %</div>
+        <div class="balk"><div class="vul" style="width:${schoon * 100}%;background:var(--groen)"></div></div></div>`;
+  }
+
+  // ---------- middenpaneel: kaart of dagen ----------
+  function renderMidden() {
+    const kaart = weergave === 'kaart';
+    $('wk-kaart').classList.toggle('aan', kaart);
+    $('wk-dagen').classList.toggle('aan', !kaart);
+    $('kaartvak').hidden = !kaart; $('dagrij').hidden = kaart;
+    $('hint-dagen').textContent = kaart ? 'Beweeg over de kaart om te zien wat er staat · klik om te vergroten' : 'Beweeg over een kleur om te zien wat het is · klik om te vergroten';
+    const { verwacht } = huidigeRes;
+    let kop;
+    if (kaart) {
+      kop = fase === 'nieuwjaar' ? `<b>${GEM()} in ${s.jaar}</b>`
+        : fase === 'resultaat' ? `<b>${GEM()} in ${s.jaar}</b><span class="klein">${s.laatste.blackout ? 'De lichten gingen uit.' : 'Ook op de donkerste avond bleef het licht aan.'}</span>`
+          : `<b>${GEM()} in ${s.jaar}</b><span class="klein">Wat nog in aanbouw is, zie je als bouwplaats.</span>`;
+    } else {
+      kop = verwacht
+        ? `<b>Verwachting voor ${s.jaar}</b><span class="klein" title="Het echte weer kan meevallen of tegenvallen. Wat nog in aanbouw is, telt niet mee.">bij normaal weer, zonder wat nog in aanbouw is</span>`
+        : `<b>Zo ging ${s.jaar}</b><span class="klein">met het echte weer van dit jaar.</span>`;
+    }
+    $('dagenkop').innerHTML = kop;
+    if (kaart) { startKaartLus(); return; }
+    renderDagen();
+  }
+
+  function renderDagen() {
+    const { res } = huidigeRes;
+    const rij = $('dagrij');
+    if (!rij.dataset.klaar) {
+      rij.innerHTML = E.DAGEN.map(d => `<div class="dag"><div class="dagnaam" id="dn-${d.id}"></div><canvas id="cv-${d.id}" class="klikbaar" ></canvas><div class="dagsub" id="ds-${d.id}"></div></div>`).join('');
+      rij.dataset.klaar = '1';
+      E.DAGEN.forEach(d => {
+        const cv = $('cv-' + d.id);
+        cv.addEventListener('click', () => { $('tipklein').hidden = true; openGroot({ type: 'dag', id: d.id }); });
+        cv.addEventListener('pointermove', e => kleinTip(e, d.id));
+        cv.addEventListener('pointerleave', () => { $('tipklein').hidden = true; });
+      });
+    }
+    for (const d of E.DAGEN) {
+      const dg = res.dagen[d.id];
+      const fout = !!dg.ergste;
+      $('dn-' + d.id).textContent = (fout ? '⚡ ' : '') + d.kort;
+      $('dn-' + d.id).title = d.naam;
+      $('dn-' + d.id).className = 'dagnaam' + (fout ? ' fout' : '');
+      let kl = null;
+      for (const u of dg.uren) { const r = u.maxAanbod - u.vraag; if (!kl || r < kl.r) kl = { r, h: u.h }; }
+      const krap = kl.r >= 0 && kl.r < 0.1 * dg.uren[kl.h].vraag;
+      const delen = [kl.r < 0 ? `<b style="color:var(--rood)">● ${f(-kl.r)} MW te weinig om ${kl.h}u</b>`
+        : `<span style="color:${krap ? '#c77c00' : 'var(--groen)'}">●</span> Reserve <b>${f(kl.r, kl.r < 10 ? 1 : 0)} MW</b> om ${kl.h}u${krap ? ' <span style="color:#c77c00">(krap)</span>' : ''}`];
+      if (dg.uren.some(u => u.congestie > 0)) delen.push(`<b style="color:var(--rood)">net vol</b>`);
+      $('ds-' + d.id).innerHTML = delen.join(' · ');
+    }
+    tekenAlles();
+  }
+
+  // label bij wat er op de kaart staat
+  const kaartGeo = {};
+  function kaartTip(e, welke) {
+    const tip = $('tipklein');
+    if (e.pointerType && e.pointerType !== 'mouse') { tip.hidden = true; return; }
+    const g = kaartGeo[welke], cv = $(welke === 'groot' ? 'grootcv' : 'kaartcv');
+    if (!g || !s) return;
+    const r = cv.getBoundingClientRect();
+    const w = Kaart.watIs(s, (e.clientX - r.left - g.ox) / g.T, (e.clientY - r.top - g.oy) / g.T);
+    if (!w) { tip.hidden = true; return; }
+    tip.textContent = w; tip.hidden = false;
+    tip.style.left = Math.min(window.innerWidth - tip.offsetWidth - 8, e.clientX + 14) + 'px';
+    tip.style.top = (e.clientY - 34) + 'px';
+  }
+
+  // kaart-animatie: draait alleen als de kaart zichtbaar is
+  let lusActief = false, hoek = 0, vorigeT = 0;
+  function startKaartLus() {
+    if (lusActief) return;
+    lusActief = true; vorigeT = performance.now();
+    requestAnimationFrame(kaartFrame);
+  }
+  function kaartFrame(t) {
+    const grootKaart = groot && groot.type === 'kaart';
+    if ((weergave !== 'kaart' && !grootKaart) || $('spel').hidden || !s) { lusActief = false; return; }
+    const dt = Math.min(.05, (t - vorigeT) / 1000); vorigeT = t;
+    const a = { tijd: t, donker: 0, lichtUit: false };
+    let stil = false;
+    if (fx.type) {
+      const e = (t - fx.start) / 1000;
+      if (fx.type === 'blackout') {
+        a.donker = e < .8 ? e / .8 : e < 4.2 ? 1 : Math.max(0, 1 - (e - 4.2) / 1.5);
+        a.lichtUit = e > .9 && e < 3.4;
+        stil = fx.stil && e < 3.4;
+      } else {
+        a.donker = e < .7 ? e / .7 * .65 : e < 2.2 ? .65 : Math.max(0, .65 - (e - 2.2) / 1.2 * .65);
+      }
+    }
+    if (fase === 'nieuwjaar') { a.nieuwVanaf = nieuwVanaf; a.nieuwStart = nieuwStart; }
+    hoek += dt * (stil ? .1 : 2.0);
+    a.turbHoek = hoek;
+    try {
+      if (weergave === 'kaart') kaartGeo.klein = Kaart.teken($('kaartcv'), s, a, { inzoomen: window.innerWidth < 600 });
+      if (grootKaart) kaartGeo.groot = Kaart.teken($('grootcv'), s, a);
+    } catch (e) { }
+    requestAnimationFrame(kaartFrame);
+  }
+
+  let tekenGepland = false;
+  function tekenAlles() {
+    if (tekenGepland) return; tekenGepland = true;
+    requestAnimationFrame(() => {
+      tekenGepland = false;
+      if (!huidigeRes || weergave !== 'dagen') return;
+      const { res } = huidigeRes;
+      let ymax = 1;
+      for (const d of E.DAGEN) for (const u of res.dagen[d.id].uren) {
+        ymax = Math.max(ymax, u.vraag);
+      }
+      const stap = tikStap(ymax * 1.05);
+      ymax = Math.ceil(ymax * 1.05 / stap) * stap;
+      for (const d of E.DAGEN) { const g = teken($('cv-' + d.id), res.dagen[d.id], ymax, stap); if (g) kleinGeo[d.id] = g; }
+    });
+  }
+  // ---------- label bij een kleur in de kleine diagrammen ----------
+  const kleinGeo = {};
+  const LAAGNAAM = { kern: 'Kerncentrale', wind: 'Wind', zon: 'Zon', bat: 'Batterij', h2: 'Waterstof', imp: 'Import', gas: 'Gas', tekort: 'Tekort' };
+  function laagOnder(u, v, ymax) {
+    if (Math.abs(v - u.vraag) < ymax * 0.025) return { naam: 'Vraag', w: u.vraag, lijn: true };
+    const geleverd = u.vraag - u.tekort;
+    let y0 = 0;
+    for (const [k, w0] of [['kern', u.kern], ['wind', u.wind], ['zon', u.zon], ['bat', u.ontlaad], ['h2', u.h2uit], ['imp', u.imp], ['gas', u.gas]]) {
+      const w = Math.min(w0, geleverd - y0);
+      if (w > 1e-6 && v >= y0 && v < y0 + w) return { naam: LAAGNAAM[k], w, k };
+      if (w > 0) y0 += w;
+    }
+    if (u.tekort > 1e-6 && v >= y0 && v < y0 + u.tekort) return { naam: 'Tekort', w: u.tekort, k: 'tekort' };
+    return null;
+  }
+  function kleinTip(e, id) {
+    const tip = $('tipklein');
+    if (e.pointerType && e.pointerType !== 'mouse') { tip.hidden = true; return; }
+    const g = kleinGeo[id], cv = $('cv-' + id);
+    if (!g || !huidigeRes) return;
+    const r = cv.getBoundingClientRect();
+    const x = e.clientX - r.left, y = e.clientY - r.top;
+    const h = Math.floor((x - g.L) / g.pw * 24);
+    const v = (g.T + g.ph - y) / g.ph * g.ymax;
+    if (h < 0 || h > 23 || v < 0) { tip.hidden = true; return; }
+    const u = huidigeRes.res.dagen[id].uren[h];
+    const l = laagOnder(u, v, g.ymax);
+    if (!l) { tip.hidden = true; return; }
+    const kleur = l.k ? KLEUR[l.k] : (l.naam === 'Vraag' ? KLEUR.vraag : '#1f7a7a');
+    tip.innerHTML = `<i style="background:${kleur}"></i>${h}u · <b>${l.naam}</b>: ${f(l.w)} MW`;
+    tip.hidden = false;
+    tip.style.left = Math.min(window.innerWidth - tip.offsetWidth - 8, e.clientX + 14) + 'px';
+    tip.style.top = (e.clientY - 34) + 'px';
+  }
+
+  function tikStap(x) {
+    for (const st of [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000]) if (x / st <= 5) return st;
+    return 2000;
+  }
+
+  function teken(cv, dag, ymax, stap, groot, uurAan) {
+    if (!cv) return;
+    const dpr = window.devicePixelRatio || 1;
+    const w = cv.clientWidth, h = cv.clientHeight;
+    if (w < 10 || h < 10) return;
+    cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+    const c = cv.getContext('2d');
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    c.clearRect(0, 0, w, h);
+    const L = groot ? 46 : 34, R = groot ? 16 : 12, T = 8, B = groot ? 24 : 18;
+    const pw = w - L - R, ph = h - T - B;
+    const X = i => L + i / 24 * pw, Y = v => T + ph - v / ymax * ph;
+    if (uurAan !== undefined && uurAan !== null) { c.fillStyle = '#eef6f6'; c.fillRect(X(uurAan), T, pw / 24, ph); }
+    c.strokeStyle = '#eee9df'; c.lineWidth = 1; c.fillStyle = '#8a9194'; c.font = (groot ? '13px' : '11px') + ' system-ui, sans-serif';
+    c.textAlign = 'right'; c.textBaseline = 'middle';
+    for (let v = 0; v <= ymax + 1e-9; v += stap) {
+      const y = Y(v);
+      c.beginPath(); c.moveTo(L, y); c.lineTo(L + pw, y); c.stroke();
+      c.fillText(f(v, 0), L - 4, y);
+    }
+    c.textAlign = 'center'; c.textBaseline = 'top';
+    for (const u of [0, 6, 12, 18, 24]) c.fillText(u + 'u', X(u), T + ph + 4);
+    c.save(); c.translate(groot ? 12 : 9, T + ph / 2); c.rotate(-Math.PI / 2); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('MW', 0, 0); c.restore();
+    const bw = pw / 24;
+    const streep = groot ? streepPatroon(c) : null;
+    for (const u of dag.uren) {
+      const geleverd = u.vraag - u.tekort;
+      let y0 = 0;
+      // wat echt gebruikt is: afgekapt op de geleverde vraag
+      for (const [k, v0] of [['kern', u.kern], ['wind', u.wind], ['zon', u.zon], ['bat', u.ontlaad], ['h2', u.h2uit], ['imp', u.imp], ['gas', u.gas]]) {
+        const v = Math.min(v0, geleverd - y0);
+        if (v <= 1e-6) continue;
+        c.fillStyle = KLEUR[k];
+        c.fillRect(X(u.h) + 0.5, Y(y0 + v), bw - 1, Y(y0) - Y(y0 + v));
+        y0 += v;
+      }
+      if (u.tekort > 1e-6) { c.fillStyle = KLEUR.tekort; c.fillRect(X(u.h) + 0.5, Y(y0 + u.tekort), bw - 1, Y(y0) - Y(y0 + u.tekort)); y0 += u.tekort; }
+      if (!groot) continue;
+      // overschot (gestreept): opwek boven de vraag
+      let rest = u.kern + u.wind + u.zon - geleverd;
+      if (rest > 1e-6) {
+        let gebruikt = 0;
+        for (const [k, v0] of [['kern', u.kern], ['wind', u.wind], ['zon', u.zon]]) {
+          const over = Math.max(0, Math.min(v0, gebruikt + v0 - geleverd));
+          gebruikt += v0;
+          if (over <= 1e-6) continue;
+          c.globalAlpha = 0.45; c.fillStyle = KLEUR[k];
+          c.fillRect(X(u.h) + 0.5, Y(y0 + over), bw - 1, Y(y0) - Y(y0 + over));
+          c.globalAlpha = 1; c.fillStyle = streep;
+          c.fillRect(X(u.h) + 0.5, Y(y0 + over), bw - 1, Y(y0) - Y(y0 + over));
+          y0 += over;
+        }
+      }
+      // reserve: licht gekleurd bovenop
+      c.globalAlpha = 0.25;
+      for (const [k, v0] of [['bat', u.resBat], ['h2', u.resH2], ['imp', u.resImp], ['gas', u.resGas]]) {
+        const v = Math.min(v0, u.maxAanbod - y0);
+        if (v <= 1e-6) continue;
+        c.fillStyle = KLEUR[k];
+        c.fillRect(X(u.h) + 0.5, Y(y0 + v), bw - 1, Y(y0) - Y(y0 + v));
+        y0 += v;
+      }
+      c.globalAlpha = 1;
+    }
+    if (groot) {
+      // maximaal mogelijk aanbod (stippellijn)
+      c.strokeStyle = '#1f7a7a'; c.lineWidth = 1.5; c.setLineDash([4, 3]); c.beginPath();
+      dag.uren.forEach((u, i) => { const y = Y(u.maxAanbod); if (i === 0) c.moveTo(X(0), y); else c.lineTo(X(u.h), y); c.lineTo(X(u.h + 1), y); });
+      c.stroke(); c.setLineDash([]);
+      // netcapaciteit
+      if (s.cap.net <= ymax) {
+        const yn = Y(s.cap.net);
+        c.strokeStyle = '#b23a3a'; c.lineWidth = 1.2; c.setLineDash([2, 3]);
+        c.beginPath(); c.moveTo(L, yn); c.lineTo(L + pw, yn); c.stroke(); c.setLineDash([]);
+        c.fillStyle = '#b23a3a'; c.font = '600 12px system-ui, sans-serif'; c.textAlign = 'right'; c.textBaseline = 'bottom';
+        c.fillText(`net ${f(s.cap.net, 0)} MW`, L + pw - 4, yn - 3);
+      }
+    }
+    c.strokeStyle = KLEUR.vraag; c.lineWidth = groot ? 2.5 : 2; c.beginPath();
+    dag.uren.forEach((u, i) => { const y = Y(u.vraag); if (i === 0) c.moveTo(X(0), y); else c.lineTo(X(u.h), y); c.lineTo(X(u.h + 1), y); });
+    c.stroke();
+    return { L, pw, T, ph, ymax };
+  }
+
+  let streepCache = null;
+  function streepPatroon(c) {
+    if (!streepCache) {
+      const p = document.createElement('canvas'); p.width = 8; p.height = 8;
+      const q = p.getContext('2d'); q.strokeStyle = 'rgba(255,255,255,.85)'; q.lineWidth = 2;
+      q.beginPath(); q.moveTo(0, 8); q.lineTo(8, 0); q.moveTo(-2, 2); q.lineTo(2, -2); q.moveTo(6, 10); q.lineTo(10, 6); q.stroke();
+      streepCache = p;
+    }
+    return c.createPattern(streepCache, 'repeat');
+  }
+
+  // ---------- vergroot venster ----------
+  let groot = null;   // { type: 'kaart' } of { type: 'dag', id }
+  let grootGeo = null, grootUur = null;
+  function openGroot(g) { groot = g; grootUur = null; $('groot').hidden = false; tekenGroot(); if (g.type === 'kaart') startKaartLus(); }
+  function sluitGroot() { groot = null; $('groot').hidden = true; $('groot-tip').hidden = true; $('tipklein').hidden = true; }
+  function tekenGroot() {
+    if (!groot) return;
+    const kaart = groot.type === 'kaart';
+    $('groot-dagen').hidden = kaart;
+    $('groot-leg').innerHTML = kaart ? $('leg-kaart').innerHTML : $('leg-dagen').innerHTML;
+    if (kaart) {
+      $('groot-titel').textContent = `${GEM()} in ${s.jaar}`;
+      $('groot-sub').textContent = `${f(s.hh, 0)} huishoudens`;
+      return;   // de kaart wordt in de animatielus getekend
+    }
+    const { res, verwacht } = huidigeRes;
+    const d = E.DAGEN.find(x => x.id === groot.id), dag = res.dagen[groot.id];
+    $('groot-titel').textContent = d.naam;
+    $('groot-sub').textContent = verwacht ? `Verwachting ${s.jaar}, normaal weer` : `${s.jaar}, echt weer`;
+    document.querySelectorAll('#groot-dagen button').forEach(b => b.classList.toggle('aan', b.dataset.dag === groot.id));
+    let ymax = 1;
+    for (const u of dag.uren) ymax = Math.max(ymax, u.vraag, u.maxAanbod, u.zon + u.wind + u.kern + u.ontlaad + u.h2uit + u.imp + u.gas + u.tekort);
+    if (s.cap.net < ymax * 1.4) ymax = Math.max(ymax, s.cap.net * 1.04);
+    const stap = tikStap(ymax * 1.05);
+    ymax = Math.ceil(ymax * 1.05 / stap) * stap;
+    grootGeo = teken($('grootcv'), dag, ymax, stap, true, grootUur);
+  }
+  function grootTip(e) {
+    if (!groot || groot.type !== 'dag' || !grootGeo) return;
+    const cv = $('grootcv'), r = cv.getBoundingClientRect();
+    const x = e.clientX - r.left;
+    const h = Math.floor((x - grootGeo.L) / grootGeo.pw * 24);
+    const tip = $('groot-tip');
+    if (h < 0 || h > 23) { tip.hidden = true; if (grootUur !== null) { grootUur = null; tekenGroot(); } return; }
+    if (h !== grootUur) { grootUur = h; tekenGroot(); }
+    const u = huidigeRes.res.dagen[groot.id].uren[h];
+    const reserve = u.maxAanbod - u.vraag;
+    const regels = [['Vraag', u.vraag], ['Kern', u.kern], ['Wind', u.wind], ['Zon', u.zon], ['Batterij', u.ontlaad], ['Waterstof', u.h2uit], ['Import', u.imp], ['Gas', u.gas]]
+      .filter(([k, v]) => k === 'Vraag' || v > 0.05).map(([k, v]) => `<div><span>${k}</span><b>${f(v)} MW</b></div>`).join('');
+    const extra = (u.laad > 0.05 ? `<div><span>Batterij laadt</span><b>${f(u.laad)} MW</b></div>` : '')
+      + (u.h2in > 0.05 ? `<div><span>Waterstof maken</span><b>${f(u.h2in)} MW</b></div>` : '')
+      + (u.exp + u.weg > 0.05 ? `<div><span>Overschot (verkocht/afgeschakeld)</span><b>${f(u.exp + u.weg)} MW</b></div>` : '')
+      + (u.tekort > 0.05 ? `<div class="rood"><span>Tekort</span><b>${f(u.tekort)} MW</b></div>` : `<div><span>Reserve</span><b>${f(reserve)} MW</b></div>`)
+      + (u.congestie > 0.05 ? `<div class="rood"><span>Net vol</span><b>${f(u.congestie)} MW</b></div>` : '');
+    tip.innerHTML = `<div class="tipkop">${String(h).padStart(2, '0')}:00–${String(h + 1).padStart(2, '0')}:00</div>${regels}${extra}`;
+    tip.hidden = false;
+    const vak = cv.parentElement.getBoundingClientRect();
+    const links = e.clientX - vak.left > vak.width / 2;
+    tip.style.left = links ? '' : (e.clientX - vak.left + 14) + 'px';
+    tip.style.right = links ? (vak.right - e.clientX + 14) + 'px' : '';
+    tip.style.top = Math.max(4, e.clientY - vak.top - 60) + 'px';
+  }
+
+  function renderActie() {
+    const a = $('actie');
+    a.classList.toggle('bouwfase', fase === 'bouwen');
+    if (fase === 'nieuwjaar') {
+      const wacht = E.moetKiezen(s);
+      a.innerHTML = `<div class="uitslag"><div class="kopregel">Welkom in ${s.jaar}</div>${nieuws.length ? `<ul class="nieuws">${nieuws.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}</div>
+        <button class="knop" id="aandeslag" ${wacht ? 'disabled' : ''}>${wacht ? 'Maak eerst een keuze' : 'Aan de slag ▶'}</button>`;
+      $('aandeslag').addEventListener('click', aanDeSlag);
+    } else if (fase === 'bouwen') {
+      const { res } = huidigeRes;
+      const waarschuwing = res.blackout ? `<span style="color:var(--rood)">Let op: bij normaal weer komt er al een tekort.</span>` : 'Bouw wat je nodig hebt en speel dan het jaar.';
+      a.innerHTML = `<div class="uitslag"><div class="kopregel">Jouw beslissingen voor ${s.jaar}</div><div class="details">${waarschuwing}</div></div>
+        <button class="knop" id="speel">Speel ${s.jaar} ▶</button>`;
+      $('speel').addEventListener('click', speel);
+    } else {
+      const r = s.laatste, g = r.geld;
+      const geld = `Geld: gas −${f(g.gasKosten)}${g.kernKosten > 0.05 ? `, uranium −${f(g.kernKosten)}` : ''}${g.importKosten > 0.05 ? `, import −${f(g.importKosten)}` : ''}, onderhoud −${f(g.onderhoud)}${g.opbrengst > 0.05 ? `, verkoop overschot +${f(g.opbrengst)}` : ''}${g.boete > 0.005 ? `, CO₂-boete −${f(g.boete)}` : ''} M€.`;
+      const kop = r.blackout ? `<div class="kopregel fout">⚡ Black-out! (${s.blackouts} van ${E.P.maxBlackouts})</div><div class="details" style="color:var(--inkt)">${esc(r.oorzaak)}</div>`
+        : `<div class="kopregel goed">✓ ${s.jaar}: het licht bleef aan</div>`;
+      const extra = s.over ? `<div class="details" style="color:var(--rood)">${esc(s.oorzaak)}</div>` : '';
+      const knop = s.over ? `<button class="knop" id="volgende">Bekijk je resultaat</button>` : `<button class="knop" id="volgende">Naar ${s.jaar + 1} ▶</button>`;
+      a.innerHTML = `<div class="uitslag">${kop}${r.blackout && s.over ? '' : extra}<div class="details">${geld}</div></div>${knop}`;
+      $('volgende').addEventListener('click', volgende);
+    }
+  }
+
+  // ---------- eindrapport ----------
+  const CATEGORIE = [
+    ['Zon en wind', '#f2c14e', ['zon', 'wind', 'zonWater', 'windZee']],
+    ['Kerncentrale', '#8e6cbf', ['kern']],
+    ['Gascentrale', '#9a8f84', ['gas']],
+    ['Groen gas van boeren', '#97C459', ['mest']],
+    ['Opslag', '#4caf7a', ['batVerm', 'batCap', 'elektrolyse', 'h2centrale']],
+    ['Net en buurland', '#1f2a2e', ['net', 'import']],
+    ['Besparen', '#c98b5a', ['isolatie', 'slimLaden', 'vraagsturing']],
+  ];
+  const MIJLPAAL = {
+    zon: 'Extra zonnepanelen op daken', wind: 'Eerste nieuwe windturbine', gas: 'Gascentrale uitgebreid', mest: 'Eerste mestvergister',
+    kern: 'Bouw kerncentrale gestart', zonWater: 'Eerste zonnepark op water', windZee: 'Eerste wind op zee', batVerm: 'Eerste batterij',
+    batCap: 'Eerste batterijcapaciteit', elektrolyse: 'Eerste elektrolyser', h2centrale: 'Eerste waterstofcentrale', net: 'Eerste netverzwaring',
+    import: 'Verbinding met buurland', isolatie: 'Isolatieprogramma gestart', slimLaden: 'Slim laden ingevoerd', vraagsturing: 'Vraagsturing ingevoerd',
+  };
+
+  function rapportData() {
+    const log = s.logboek || [], keuzes = s.keuzes || [], gs = s.geschiedenis || [];
+    const perCat = CATEGORIE.map(([naam, kleur, ids]) => ({ naam, kleur, bedrag: log.filter(l => ids.includes(l.id)).reduce((a, l) => a + l.kosten, 0) }));
+    for (const k of keuzes) {
+      if (!k.ja) continue;
+      if (/zonnepanelen/i.test(k.titel)) perCat[0].bedrag += 5;
+      if (/windturbine/i.test(k.titel)) perCat[0].bedrag += 2.6;
+    }
+    const totaal = perCat.reduce((a, c) => a + c.bedrag, 0);
+    const tijdlijn = [];
+    const eerste = {};
+    for (const l of log) {
+      if (l.id === 'kern') tijdlijn.push({ jaar: l.jaar, tekst: MIJLPAAL.kern, soort: 'bouw' });
+      else if (!eerste[l.id] && !(l.id === 'batCap' && eerste.batVerm)) { eerste[l.id] = 1; tijdlijn.push({ jaar: l.jaar, tekst: MIJLPAAL[l.id] || l.id, soort: 'bouw' }); }
+    }
+    for (const k of keuzes) tijdlijn.push({ jaar: k.jaar, tekst: `${k.titel}: ${k.keuze}`, soort: 'tl-keuze' });
+    for (const g of gs) if (g.blackout) tijdlijn.push({ jaar: g.jaar, tekst: g.oorzaak.replace(/^Black-out /, 'Black-out '), soort: 'blackout' });
+    tijdlijn.sort((a, b) => a.jaar - b.jaar || (a.soort === 'blackout') - (b.soort === 'blackout'));
+    return { perCat, totaal, tijdlijn, gs };
+  }
+
+  function stijlZin(perCat, totaal) {
+    if (totaal < 1) return 'Je hebt bijna niets gebouwd: de gemeente draaide op wat er al stond.';
+    const top = perCat.slice().sort((a, b) => b.bedrag - a.bedrag)[0];
+    const pct = Math.round(top.bedrag / totaal * 100);
+    const zinnen = {
+      'Zon en wind': 'Je zette vooral in op zon en wind',
+      'Kerncentrale': 'Je zette vooral in op kernenergie',
+      'Gascentrale': 'Je leunde vooral op gas',
+      'Groen gas van boeren': 'Je zette vooral in op groen gas van boeren',
+      'Opslag': 'Je investeerde vooral in opslag',
+      'Net en buurland': 'Je investeerde vooral in het net en de verbinding met het buurland',
+      'Besparen': 'Je zette vooral in op besparen',
+    };
+    return `${zinnen[top.naam]} (${pct} % van je investeringen).`;
+  }
+
+  function toonEinde() {
+    if (!s || !s.over) return;
+    const n = E.score(s);
+    zetBest(n);
+    const { perCat, totaal, tijdlijn, gs } = rapportData();
+    const laatste = gs[gs.length - 1] || {};
+    const nm = naam();
+    const maxCat = Math.max(1, ...perCat.map(c => c.bedrag));
+    $('einde').innerHTML = `<div class="paneel rapport">
+      <div class="rapportkop">
+        <div><h2>Eindrapport</h2><div class="klein">Wethouder ${esc(nm.wethouder)} · ${esc(GEM())} · code ${esc(nm.code)}</div></div>
+        <div class="rapportknoppen"><button class="knop licht" id="printen">Print / pdf</button><button class="knop" id="opnieuw">Speel opnieuw</button></div>
+      </div>
+      <div class="einde-score">${esc(GEM())} hield het ${n} jaar vol <span style="white-space:nowrap">(${E.START}–${s.jaar})</span>.</div>
+      <div class="einde-oorzaak">${esc(s.oorzaak)}</div>
+      <div class="tegels">
+        <div><span>Volgehouden</span><b>${n} jaar</b></div>
+        <div><span>Black-outs</span><b>${s.blackouts}</b></div>
+        <div><span>Schone stroom aan het eind</span><b>${f(Math.max(0, laatste.duurzaam || 0) * 100, 0)} %</b></div>
+        <div><span>Geïnvesteerd</span><b>${f(totaal, 0)} M€</b></div>
+      </div>
+      <p class="stijl">${esc(stijlZin(perCat, totaal))}</p>
+      <h3>Opgesteld vermogen en piekvraag</h3>
+      <canvas class="rapportgrafiek" id="rg-vermogen"></canvas>
+      <div class="legenda" id="rl-vermogen"></div>
+      <h3>CO₂-uitstoot en de grens</h3>
+      <canvas class="rapportgrafiek klein" id="rg-co2"></canvas>
+      <div class="legenda"><span><i style="background:#9a8f84"></i>uitstoot</span><span><i style="background:none;border-top:2px solid #1f2a2e;height:0"></i>grens</span><span><i style="background:none;border-top:2px dashed #d64545;height:0"></i>2× de grens</span><span><i style="background:#d64545"></i>jaar met black-out</span></div>
+      <div class="rapportkolommen">
+        <div>
+          <h3>Waar ging je geld naartoe?</h3>
+          ${perCat.filter(c => c.bedrag > 0).map(c => `<div class="catrij"><span>${c.naam}</span><div class="catbalk"><i style="width:${c.bedrag / maxCat * 100}%;background:${c.kleur}"></i></div><b>${f(c.bedrag, 0)} M€</b></div>`).join('') || '<p class="klein">Je hebt niets gebouwd.</p>'}
+        </div>
+        <div>
+          <h3>Jouw keuzes door de jaren</h3>
+          <ul class="tijdlijn">${tijdlijn.map(t => `<li class="${t.soort}"><b>${t.jaar}</b> ${esc(t.tekst)}</li>`).join('') || '<li>Geen bijzondere keuzes.</li>'}</ul>
+        </div>
+      </div>
+      <div class="reflectie"><b>Denk na:</b> waarom ging het uiteindelijk mis? Wat zou je de volgende keer eerder of juist niet doen?</div>
+      <p class="klein">Beste resultaat in deze browser: ${best()} jaar.</p>
+    </div>`;
+    $('einde').hidden = false;
+    $('opnieuw').addEventListener('click', () => { try { localStorage.removeItem(OPSLAG); } catch (e) { } nieuwSpel(); });
+    $('printen').addEventListener('click', () => { try { window.print(); } catch (e) { } });
+    requestAnimationFrame(() => tekenRapport(gs));
+  }
+
+  function rapportAssen(cv, jaren, ymax, stap, eenheid) {
+    const dpr = window.devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight;
+    cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+    const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, w, h);
+    const L = 48, R = 24, T = 8, B = 22, pw = w - L - R, ph = h - T - B;
+    const n = Math.max(1, jaren.length - 1);
+    const X = i => L + i / n * pw, Y = v => T + ph - v / ymax * ph;
+    c.font = '11px system-ui, sans-serif'; c.fillStyle = '#8a9194'; c.strokeStyle = '#eee9df'; c.lineWidth = 1;
+    c.textAlign = 'right'; c.textBaseline = 'middle';
+    for (let v = 0; v <= ymax + 1e-9; v += stap) { c.beginPath(); c.moveTo(L, Y(v)); c.lineTo(L + pw, Y(v)); c.stroke(); c.fillText(f(v, 0), L - 5, Y(v)); }
+    c.textAlign = 'center'; c.textBaseline = 'top';
+    const elke = Math.max(1, Math.ceil(jaren.length / 10));
+    jaren.forEach((j, i) => { if (i % elke === 0 || i === jaren.length - 1) c.fillText(j, X(i), T + ph + 5); });
+    c.save(); c.translate(11, T + ph / 2); c.rotate(-Math.PI / 2); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(eenheid, 0, 0); c.restore();
+    return { c, X, Y, T, ph, L, pw };
+  }
+
+  function tekenRapport(gs) {
+    if (!gs.length) return;
+    const jaren = gs.map(g => g.jaar);
+    // opgesteld vermogen (gestapeld) en piekvraag
+    const lagen = [
+      ['kern', 'kern', g => g.cap.kern], ['wind', 'wind (land en zee)', g => g.cap.wind + g.cap.windZee], ['zon', 'zon (MWp)', g => g.cap.zon + g.cap.zonWater],
+      ['bat', 'batterij', g => g.cap.batVerm], ['h2', 'waterstof', g => g.cap.h2centrale || 0], ['imp', 'buurland', g => g.cap.import || 0], ['gas', 'gas', g => g.cap.gas],
+    ];
+    let ymax = 1;
+    gs.forEach(g => { ymax = Math.max(ymax, g.piek, lagen.reduce((a, l) => a + l[2](g), 0)); });
+    let stap = tikStap(ymax * 1.05); ymax = Math.ceil(ymax * 1.05 / stap) * stap;
+    const A = rapportAssen($('rg-vermogen'), jaren, ymax, stap, 'MW');
+    const basis = gs.map(() => 0);
+    for (const [k, , fn] of lagen) {
+      const top = gs.map((g, i) => basis[i] + fn(g));
+      if (top.every((v, i) => v - basis[i] < 1e-6)) continue;
+      A.c.fillStyle = KLEUR[k]; A.c.beginPath();
+      top.forEach((v, i) => i ? A.c.lineTo(A.X(i), A.Y(v)) : A.c.moveTo(A.X(i), A.Y(v)));
+      for (let i = gs.length - 1; i >= 0; i--) A.c.lineTo(A.X(i), A.Y(basis[i]));
+      A.c.closePath(); A.c.fill();
+      top.forEach((v, i) => basis[i] = v);
+    }
+    A.c.strokeStyle = KLEUR.vraag; A.c.lineWidth = 2.5; A.c.beginPath();
+    gs.forEach((g, i) => i ? A.c.lineTo(A.X(i), A.Y(g.piek)) : A.c.moveTo(A.X(i), A.Y(g.piek))); A.c.stroke();
+    gs.forEach((g, i) => { if (g.blackout) { A.c.fillStyle = KLEUR.tekort; A.c.beginPath(); A.c.arc(A.X(i), A.Y(g.piek), 5, 0, 7); A.c.fill(); } });
+    $('rl-vermogen').innerHTML = lagen.filter(l => gs.some(g => l[2](g) > 0)).map(([k, nm]) => `<span><i style="background:${KLEUR[k]}"></i>${nm}</span>`).join('')
+      + `<span><i style="background:none;border-top:2px solid #1f2a2e;height:0"></i>piekvraag</span><span><i style="background:#d64545;border-radius:50%"></i>black-out</span>`;
+    // CO2
+    let cmax = 1; gs.forEach(g => { cmax = Math.max(cmax, g.co2 / 1000, 2 * g.grens / 1000); });
+    stap = tikStap(cmax * 1.05); cmax = Math.ceil(cmax * 1.05 / stap) * stap;
+    const B2 = rapportAssen($('rg-co2'), jaren, cmax, stap, 'kton');
+    const bw = Math.max(2, B2.pw / gs.length * 0.7);
+    gs.forEach((g, i) => { B2.c.fillStyle = g.blackout ? KLEUR.tekort : KLEUR.gas; B2.c.fillRect(B2.X(i) - bw / 2, B2.Y(g.co2 / 1000), bw, B2.Y(0) - B2.Y(g.co2 / 1000)); });
+    B2.c.strokeStyle = '#1f2a2e'; B2.c.lineWidth = 2; B2.c.beginPath();
+    gs.forEach((g, i) => i ? B2.c.lineTo(B2.X(i), B2.Y(g.grens / 1000)) : B2.c.moveTo(B2.X(i), B2.Y(g.grens / 1000))); B2.c.stroke();
+    B2.c.strokeStyle = '#d64545'; B2.c.setLineDash([5, 4]); B2.c.beginPath();
+    gs.forEach((g, i) => i ? B2.c.lineTo(B2.X(i), B2.Y(2 * g.grens / 1000)) : B2.c.moveTo(B2.X(i), B2.Y(2 * g.grens / 1000))); B2.c.stroke(); B2.c.setLineDash([]);
+  }
+
+  function toonUitleg() { $('uitleg').hidden = false; }
+  function sluitUitleg() { $('uitleg').hidden = true; }
+
+  // ---------- opstarten ----------
+  document.addEventListener('DOMContentLoaded', () => {
+    $('nieuw').addEventListener('click', () => { try { localStorage.removeItem(OPSLAG); } catch (e) { } nieuwSpel(); });
+    $('verder').addEventListener('click', verderSpelen);
+    $('startuitleg').addEventListener('click', toonUitleg);
+    $('uitlegknop').addEventListener('click', toonUitleg);
+    $('opnieuwknop').addEventListener('click', () => { $('opnieuwvraag').hidden = false; });
+    $('opnieuw-nee').addEventListener('click', () => { $('opnieuwvraag').hidden = true; });
+    $('opnieuw-ja').addEventListener('click', () => { $('opnieuwvraag').hidden = true; try { localStorage.removeItem(OPSLAG); } catch (e) { } sluitGroot(); nieuwSpel(); });
+    $('opnieuwvraag').addEventListener('click', e => { if (e.target.id === 'opnieuwvraag') $('opnieuwvraag').hidden = true; });
+    $('sluituitleg').addEventListener('click', sluitUitleg);
+    $('uitleg').addEventListener('click', e => { if (e.target.id === 'uitleg') sluitUitleg(); });
+    $('wk-kaart').addEventListener('click', () => zetWeergave('kaart'));
+    $('kaartcv').addEventListener('click', () => { $('tipklein').hidden = true; openGroot({ type: 'kaart' }); });
+    $('kaartcv').addEventListener('pointermove', e => kaartTip(e, 'klein'));
+    $('kaartcv').addEventListener('pointerleave', () => { $('tipklein').hidden = true; });
+    $('groot-sluit').addEventListener('click', sluitGroot);
+    $('groot').addEventListener('click', e => { if (e.target.id === 'groot') sluitGroot(); });
+    document.querySelectorAll('#groot-dagen button').forEach(b => b.addEventListener('click', () => { groot = { type: 'dag', id: b.dataset.dag }; grootUur = null; $('groot-tip').hidden = true; tekenGroot(); }));
+    $('grootcv').addEventListener('pointermove', e => { if (groot && groot.type === 'kaart') kaartTip(e, 'groot'); else grootTip(e); });
+    $('grootcv').addEventListener('pointerdown', grootTip);
+    $('grootcv').addEventListener('pointerleave', () => { $('groot-tip').hidden = true; $('tipklein').hidden = true; if (grootUur !== null) { grootUur = null; tekenGroot(); } });
+    window.addEventListener('resize', () => { if (groot) tekenGroot(); });
+    $('wk-dagen').addEventListener('click', () => zetWeergave('dagen'));
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape') { sluitUitleg(); sluitGroot(); $('opnieuwvraag').hidden = true; }
+      if (groot && (e.key === 'ArrowRight' || e.key === 'ArrowLeft') && groot.type === 'dag') {
+        const i = E.DAGEN.findIndex(d => d.id === groot.id), n = E.DAGEN.length;
+        groot = { type: 'dag', id: E.DAGEN[(i + (e.key === 'ArrowRight' ? 1 : n - 1)) % n].id }; grootUur = null; tekenGroot(); return;
+      }
+      if (e.key !== 'Enter' || $('spel').hidden || !$('uitleg').hidden || !$('einde').hidden || !$('groot').hidden || !$('opnieuwvraag').hidden) return;
+      if (document.activeElement && (document.activeElement.tagName === 'INPUT' || (document.activeElement.tagName === 'BUTTON' && !document.activeElement.classList.contains('knop')))) return;
+      e.preventDefault();
+      if (fase === 'nieuwjaar') aanDeSlag(); else if (fase === 'bouwen') speel(); else volgende();
+    });
+    try {
+      const ro = new ResizeObserver(() => { try { tekenAlles(); } catch (e) { } });
+      ro.observe($('dagrij'));
+    } catch (e) { window.addEventListener('resize', tekenAlles); }
+    // labels bij elementen met data-tip (zoals de streepjes in de CO2-meter)
+    document.addEventListener('mouseover', e => {
+      const el = e.target.closest && e.target.closest('[data-tip]');
+      if (!el) return;
+      const tip = $('tipklein'); tip.textContent = el.dataset.tip; tip.hidden = false;
+      const r = el.getBoundingClientRect();
+      tip.style.left = Math.max(8, Math.min(window.innerWidth - tip.offsetWidth - 8, r.left + r.width / 2 - tip.offsetWidth / 2)) + 'px';
+      tip.style.top = (r.bottom + 8) + 'px';
+    });
+    document.addEventListener('mouseout', e => {
+      if (e.target.closest && e.target.closest('[data-tip]')) $('tipklein').hidden = true;
+    });
+    toonStart();
+    if (/[?&]test\b/.test(location.search)) {
+      window.__bo = { Engine: E, get s() { return s; }, get fase() { return fase; }, nieuw: seed => nieuwSpel(seed), render: () => render() };
+    }
+  });
+})();
+
+</script>
+</body>
+</html>
