@@ -162,6 +162,32 @@ aside h3 { margin: 6px 0 8px; font-size: 16px; }
 .jp-nieuws { text-align: left; display: inline-block; margin: 0 0 16px; padding-left: 20px; font-size: 14px; color: var(--zacht); }
 .jaarpaneel .knop { min-width: 220px; }
 
+/* vraag van de gemeenteraad */
+.vraagdeel { text-align: left; border-top: 1px solid var(--lijn); margin: 4px 0 12px; padding-top: 12px; }
+.vraagkop { font-weight: 700; color: var(--accent2); margin-bottom: 4px; }
+.aanleiding { font-style: italic; color: var(--zacht); font-size: 14px; margin-bottom: 4px; }
+.vraagdeel .jp-tekst { text-align: left; font-size: 15.5px; }
+.jaarpaneel { max-height: calc(100vh - 80px); overflow-y: auto; }
+
+/* rekenvraag-scherm */
+.jp-vraag { text-align: left; }
+.jp-vraag .jp-tekst { text-align: left; }
+.vraagbeloning-regel { text-align: center; margin: -2px 0 8px; }
+.vraagknoppen { display: flex; gap: 8px; margin-top: 10px; }
+.uitlegblok { background: var(--bg); border-radius: 8px; padding: 8px 12px; font-size: 14px; margin: 6px 0 14px; }
+.jp-vraag .knop#jp-verder { display: block; margin: 0 auto; }
+
+/* stappenplan (zoals in De Afstandsladder) */
+details.how { background: #eef6f6; border-radius: 12px; padding: 2px 14px; margin: 4px 0 10px; text-align: left; }
+details.how summary { cursor: pointer; font-weight: 600; padding: 9px 0; color: var(--accent2); }
+details.how ol { margin: 2px 0 10px; padding-left: 22px; font-size: 14.5px; }
+details.how li { margin-bottom: 6px; }
+.frac { display: inline-flex; flex-direction: column; vertical-align: middle; text-align: center; margin: 0 .2em; }
+.frac > span { line-height: 1.3; padding: 0 .25em; }
+.frac > span:first-child { border-bottom: 1.5px solid currentColor; }
+.eq { margin: 6px 0 6px 4px; font-size: 16px; white-space: nowrap; overflow-x: auto; }
+.you { color: #c2410c; font-weight: 600; }
+
 /* begrippen en hint */
 .begrip { border-bottom: 1px dotted currentColor; cursor: help; }
 .hintstappen { margin: 6px 0 2px; padding-left: 20px; font-size: 13.5px; background: #eef6f6; border-radius: 8px; padding: 6px 10px 6px 28px; }
@@ -640,7 +666,7 @@ const Engine = (function () {
       gebeurtenis: null, laatste: null, geschiedenis: [], over: false, oorzaak: '', reden: '',
       gekochtDitJaar: {},
     };
-    s.gebeurtenis = { titel: 'Je eerste jaar als wethouder', tekst: 'De gemeente draait nu op zon, wind en een gascentrale. Kijk wat je nodig hebt.' };
+    s.gebeurtenis = { titel: 'Je eerste jaar als wethouder Energie', tekst: 'De gemeente draait nu op zon, wind en een gascentrale. Kijk wat je nodig hebt.' };
     return s;
   }
 
@@ -1012,10 +1038,13 @@ const Engine = (function () {
   function rekenvraagResultaat(s, goed, factor) {
     if (!goed) { s.streak = 0; return 0; }
     s.streak++;
-    const b = 0.04 * inkomen(s) * (1 + 0.5 * Math.min(s.streak - 1, 4)) * (factor === undefined ? 1 : factor);
+    const b = 0.15 * inkomen(s) * (1 + 0.5 * Math.min(s.streak - 1, 4)) * (factor === undefined ? 1 : factor);
     s.saldo += b;
     return b;
   }
+
+  // eens in de vijf jaar een rekenvraag: 2029, 2034, 2039, ...
+  function isVraagJaar(s) { const t = s.jaar - START; return t >= 3 && (t - 3) % 5 === 0; }
 
   function score(s) { return s.jaar - START; }
 
@@ -1037,7 +1066,7 @@ const Engine = (function () {
   return {
     START, P, DAGEN, OPTIES, OPTIE, PROFIEL,
     start, volgendJaar, kanKopen, koop, kies, kanKiezen, moetKiezen, gewicht, simuleer, speelJaar, inAanbouw, geldStroom,
-    inkomen, co2Grens, boetePrijs, importCO2, rekenvraagResultaat, score, fmt, kloon, vraagProfiel, mulberry32,
+    inkomen, co2Grens, boetePrijs, importCO2, rekenvraagResultaat, isVraagJaar, score, fmt, kloon, vraagProfiel, mulberry32,
   };
 })();
 if (typeof module !== 'undefined') module.exports = Engine;
@@ -1509,101 +1538,128 @@ const Vragen = (function () {
   const f = (x, d) => E.fmt(x, d);
   const rond = (x, n) => { if (x === 0) return 0; const m = Math.pow(10, n - 1 - Math.floor(Math.log10(Math.abs(x)))); return Math.round(x * m) / m; };
   const toon = x => { const r = rond(x, 3); return r.toLocaleString('nl-NL', { maximumFractionDigits: 6 }); };
+  // opmaak voor het stappenplan (zoals in De Afstandsladder)
+  const fr = (a, b) => `<span class="frac"><span>${a}</span><span>${b}</span></span>`;
+  const eq = x => `<div class="eq">${x}</div>`;
+  const jij = x => `<span class="you">${x}</span>`;
+  const st = (kop, tekst) => `<b>${kop}</b> ${tekst}`;
 
   // elke sjabloon: (r = random 0..1, s = spelstaat, kies = kies uit lijst) -> vraag
   const SJABLONEN = [
     (r, s, kies) => {
       const n = kies([400, 600, 800, 1000, 1200, 1500]), e = kies([2500, 2800, 3000, 3200, 3500]);
       const a = n * e / 1e6;
-      return { hint: ['aantal huishoudens en het verbruik per huishouden in kWh', 'totale energie in GWh', 'E_totaal = aantal × E_per_huishouden; daarna kWh → GWh (÷ 10⁶)'], onderwerp: 'Energie', tekst: `Een nieuwe wijk heeft ${f(n, 0)} huishoudens die elk gemiddeld ${f(e, 0)} kWh per jaar gebruiken. Hoeveel GWh is dat samen per jaar?`, eenheid: 'GWh', antwoord: a,
+      return { stappen: [st('Totaal per jaar.', `Tel het verbruik van alle huishoudens op:${eq(`<i>E</i> = aantal × <i>E</i><sub>huishouden</sub> = ${jij(f(n, 0))} × ${jij(f(e, 0) + ' kWh')}`)}`), st('Van kWh naar GWh.', '1 GWh = 1000 MWh = 10⁶ kWh, dus deel je uitkomst door 10⁶.')], onderwerp: 'Energie', tekst: `Een nieuwe wijk heeft ${f(n, 0)} huishoudens die elk gemiddeld ${f(e, 0)} kWh per jaar gebruiken. Hoeveel GWh is dat samen per jaar?`, eenheid: 'GWh', antwoord: a,
         uitleg: `${f(n, 0)} × ${f(e, 0)} kWh = ${toon(n * e)} kWh. 1 GWh = 10⁶ kWh, dus ${toon(a)} GWh.` };
     },
     (r, s, kies) => {
       const n = kies([200, 300, 500, 800]), e = kies([2700, 3000, 3600]), wp = kies([400, 420, 450]), opb = kies([0.85, 0.9]);
       const perPaneel = wp * opb, a = n * e / perPaneel;
-      return { hint: ['vermogen per paneel (Wp), opbrengst per Wp (kWh), aantal huishoudens en hun verbruik', 'aantal panelen', 'E_paneel = Wp × kWh per Wp; aantal = E_totaal ÷ E_paneel'], onderwerp: 'Zon', tekst: `Een zonnepaneel van ${wp} Wp levert in Nederland ${f(opb, 2)} kWh per Wp per jaar. Hoeveel panelen zijn nodig voor ${n} huishoudens van elk ${f(e, 0)} kWh per jaar?`, eenheid: 'panelen', antwoord: a,
+      return { stappen: [st('Opbrengst van één paneel.', `${eq(`<i>E</i><sub>paneel</sub> = ${jij(wp + ' Wp')} × ${jij(f(opb, 2) + ' kWh/Wp')}`)}`), st('Wat de wijk nodig heeft.', `${eq(`<i>E</i><sub>wijk</sub> = ${jij(f(n, 0))} × ${jij(f(e, 0) + ' kWh')}`)}`), st('Aantal panelen.', `${eq(`aantal = ${fr('<i>E</i><sub>wijk</sub>', '<i>E</i><sub>paneel</sub>')}`)}Beide in kWh, dan valt de eenheid weg.`)], onderwerp: 'Zon', tekst: `Een zonnepaneel van ${wp} Wp levert in Nederland ${f(opb, 2)} kWh per Wp per jaar. Hoeveel panelen zijn nodig voor ${n} huishoudens van elk ${f(e, 0)} kWh per jaar?`, eenheid: 'panelen', antwoord: a,
         uitleg: `Eén paneel: ${wp} × ${f(opb, 2)} = ${toon(perPaneel)} kWh per jaar. Nodig: ${f(n, 0)} × ${f(e, 0)} = ${toon(n * e)} kWh. ${toon(n * e)} / ${toon(perPaneel)} ≈ ${toon(a)} panelen.` };
     },
     (r, s, kies) => {
       const P = kies([3, 4, 5]), t = kies([2400, 2600, 2800, 3000, 3200]);
       const a = P * t / 1000;
-      return { hint: ['vermogen P in MW en het aantal vollasturen t in h', 'energie E in GWh', 'E = P · t (MW × h = MWh); daarna MWh → GWh (÷ 1000)'], onderwerp: 'Wind', tekst: `Een windturbine van ${P} MW draait gemiddeld ${f(t, 0)} vollasturen per jaar. Hoeveel GWh levert hij per jaar?`, eenheid: 'GWh', antwoord: a,
+      return { stappen: [st('Vollasturen.', `Doe alsof de turbine ${jij(f(t, 0) + ' uur')} op vol vermogen draait; de rest van het jaar staat hij stil.`), st('Energie = vermogen × tijd.', `${eq('<i>E</i> = <i>P</i> · <i>t</i>')}Met <i>P</i> in MW en <i>t</i> in uur krijg je MWh.`), st('Omrekenen.', '1 GWh = 1000 MWh.')], onderwerp: 'Wind', tekst: `Een windturbine van ${P} MW draait gemiddeld ${f(t, 0)} vollasturen per jaar. Hoeveel GWh levert hij per jaar?`, eenheid: 'GWh', antwoord: a,
         uitleg: `E = P × t = ${P} MW × ${f(t, 0)} h = ${f(P * t, 0)} MWh = ${toon(a)} GWh. Vollasturen: alsof de turbine zoveel uur op vol vermogen draait.` };
     },
     (r, s, kies) => {
       const v = kies([4, 5, 6]), P = kies([0.4, 0.5, 0.6, 0.8]), k = kies([2, 1.5, 0.5]);
       const a = P * k * k * k;
-      return { hint: ['vermogen bij de eerste windsnelheid en de nieuwe windsnelheid', 'nieuw vermogen in MW', 'factor = (v_nieuw ÷ v_oud)³; P_nieuw = P_oud × factor'], onderwerp: 'Wind', voorkennis: 'Het vermogen van een windturbine is evenredig met de windsnelheid tot de derde macht: P ∝ v³. Waait het 2 keer zo hard, dan wordt het vermogen 2³ = 8 keer zo groot.',
+      return { stappen: [st('Hoeveel keer zo hard waait het?', `${eq(`factor = ${fr('<i>v</i><sub>nieuw</sub>', '<i>v</i><sub>oud</sub>')} = ${fr(jij(f(v * k, 1)), jij(String(v)))}`)}`), st('Vermogen ∝ v³.', `Het vermogen wordt factor³ keer zo groot:${eq(`<i>P</i><sub>nieuw</sub> = <i>P</i><sub>oud</sub> · (${fr('<i>v</i><sub>nieuw</sub>', '<i>v</i><sub>oud</sub>')})³`)}`), st('Controle.', 'Waait het minder hard (factor kleiner dan 1), dan wordt het vermogen veel kleiner.')], onderwerp: 'Wind', voorkennis: 'Het vermogen van een windturbine is evenredig met de windsnelheid tot de derde macht: P ∝ v³. Waait het 2 keer zo hard, dan wordt het vermogen 2³ = 8 keer zo groot.',
         tekst: `Een windturbine levert ${f(P, 1)} MW bij een windsnelheid van ${v} m/s. Hoeveel MW levert hij bij ${f(v * k, 1)} m/s?`, eenheid: 'MW', antwoord: a,
         uitleg: `De snelheid wordt ${f(k, 1)} keer zo groot, dus het vermogen ${f(k, 1)}³ = ${toon(k * k * k)} keer: ${f(P, 1)} × ${toon(k * k * k)} = ${toon(a)} MW.` };
     },
     (r, s, kies) => {
       const eta = kies([40, 45, 50, 55, 60]), E2 = kies([20, 30, 40, 50, 60]);
       const a = E2 / (eta / 100);
-      return { hint: ['rendement η en de nuttige (elektrische) energie', 'toegevoerde energie in GWh', 'η = E_nuttig ÷ E_in, dus E_in = E_nuttig ÷ η (η als decimaal getal)'], onderwerp: 'Rendement', tekst: `Een gascentrale met een rendement van ${eta} % levert ${E2} GWh elektrische energie. Hoeveel GWh chemische energie uit aardgas is daarvoor nodig?`, eenheid: 'GWh', antwoord: a,
+      return { stappen: [st('Rendement.', `${eq(`η = ${fr('<i>E</i><sub>nuttig</sub>', '<i>E</i><sub>in</sub>')}`)}De nuttige energie is hier de elektrische energie.`), st('Omschrijven.', `${eq(`<i>E</i><sub>in</sub> = ${fr('<i>E</i><sub>nuttig</sub>', 'η')}`)}`), st('Invullen.', `Gebruik η als decimaal getal: ${jij(eta + ' %')} = ${jij(f(eta / 100, 2))}. Het antwoord moet groter zijn dan ${jij(E2 + ' GWh')}.`)], onderwerp: 'Rendement', tekst: `Een gascentrale met een rendement van ${eta} % levert ${E2} GWh elektrische energie. Hoeveel GWh chemische energie uit aardgas is daarvoor nodig?`, eenheid: 'GWh', antwoord: a,
         uitleg: `η = E_nuttig / E_in, dus E_in = ${E2} / ${f(eta / 100, 2)} = ${toon(a)} GWh. De rest (${toon(a - E2)} GWh) gaat verloren als warmte.` };
     },
     (r, s, kies) => {
       const C = s.cap.batCap >= 20 ? s.cap.batCap : kies([20, 40, 60, 80]), P = kies([5, 8, 10, 12, 15]);
       const a = C / P;
-      return { hint: ['capaciteit in MWh en vermogen in MW', 'tijd in uur', 'E = P · t, dus t = E ÷ P'], onderwerp: 'Opslag', tekst: `Een batterij heeft een capaciteit van ${f(C, 0)} MWh. Hoeveel uur kan hij een vraag van ${P} MW leveren?`, eenheid: 'uur', antwoord: a,
+      return { stappen: [st('Capaciteit is energie.', `De capaciteit (${jij(f(C, 0) + ' MWh')}) is energie, de vraag (${jij(P + ' MW')}) is vermogen.`), st('Energie = vermogen × tijd.', `${eq(`<i>E</i> = <i>P</i> · <i>t</i> &nbsp;dus&nbsp; <i>t</i> = ${fr('<i>E</i>', '<i>P</i>')}`)}`), st('Eenheid.', 'MWh gedeeld door MW geeft uur.')], onderwerp: 'Opslag', tekst: `Een batterij heeft een capaciteit van ${f(C, 0)} MWh. Hoeveel uur kan hij een vraag van ${P} MW leveren?`, eenheid: 'uur', antwoord: a,
         uitleg: `t = E / P = ${f(C, 0)} MWh / ${P} MW = ${toon(a)} h. Let op het verschil: MWh is energie (capaciteit), MW is vermogen.` };
     },
     (r, s, kies) => {
       const d = kies([120, 150, 160, 200]), C = kies([10, 20, 40]);
       const a = C * 1e6 / d / 1000;
-      return { hint: ['energiedichtheid in Wh/kg en de capaciteit in MWh', 'massa in ton', 'MWh → Wh (× 10⁶); massa = E ÷ energiedichtheid; kg → ton (÷ 1000)'], onderwerp: 'Opslag', tekst: `Een batterijtype heeft een energiedichtheid van ${d} Wh/kg. Hoeveel ton batterij is nodig voor ${C} MWh?`, eenheid: 'ton', antwoord: a,
+      return { stappen: [st('Kijk naar de eenheid.', `${jij(d + ' Wh/kg')} betekent: elke kilogram batterij bevat ${d} Wh.`), st('Omrekenen.', `${jij(C + ' MWh')} = ${C} × 10⁶ Wh.`), st('Massa.', `${eq(`<i>m</i> = ${fr('<i>E</i>', 'energiedichtheid')}`)}Dat geeft kg; deel door 1000 voor ton.`)], onderwerp: 'Opslag', tekst: `Een batterijtype heeft een energiedichtheid van ${d} Wh/kg. Hoeveel ton batterij is nodig voor ${C} MWh?`, eenheid: 'ton', antwoord: a,
         uitleg: `${C} MWh = ${toon(C * 1e6)} Wh. Massa = ${toon(C * 1e6)} / ${d} = ${toon(C * 1e6 / d)} kg = ${toon(a)} ton. Kijk naar de eenheid: Wh per kg, dus delen door de energiedichtheid geeft kg.` };
     },
     (r, s, kies) => {
       const a1 = kies([65, 70, 75]), b1 = kies([85, 90, 95]), c1 = kies([45, 50, 55]);
       const a = a1 * b1 * c1 / 10000;
-      return { hint: ['drie rendementen in procent', 'totaal rendement in procent', 'η_totaal = η₁ × η₂ × η₃ (eerst omrekenen naar decimale getallen)'], onderwerp: 'Rendement', tekst: `Stroom wordt opgeslagen als waterstof. Elektrolyse heeft een rendement van ${a1} %, opslag ${b1} % en terug naar stroom ${c1} %. Hoeveel procent van de stroom blijft over?`, eenheid: '%', antwoord: a,
+      return { stappen: [st('Schrijf als decimaal getal.', `${jij(a1 + ' %')} = ${f(a1 / 100, 2)}, enzovoort.`), st('Rendementen in een keten vermenigvuldig je.', `${eq('η<sub>totaal</sub> = η<sub>1</sub> · η<sub>2</sub> · η<sub>3</sub>')}`), st('Terug naar procent.', 'Vermenigvuldig met 100.')], onderwerp: 'Rendement', tekst: `Stroom wordt opgeslagen als waterstof. Elektrolyse heeft een rendement van ${a1} %, opslag ${b1} % en terug naar stroom ${c1} %. Hoeveel procent van de stroom blijft over?`, eenheid: '%', antwoord: a,
         uitleg: `Rendementen vermenigvuldig je: ${f(a1 / 100, 2)} × ${f(b1 / 100, 2)} × ${f(c1 / 100, 2)} = ${toon(a / 100)}, dus ${toon(a)} %.` };
     },
     (r, s, kies) => {
       const k = kies([2, 3, 5, 10]);
-      return { hint: ['de spanning wordt k keer zo groot, het vermogen blijft gelijk', 'hoeveel keer kleiner het verlies wordt', 'I = P ÷ U en P_verlies = I² · R'], onderwerp: 'Transport', tekst: `Een hoogspanningskabel transporteert hetzelfde vermogen, maar de spanning wordt ${k} keer zo hoog. Hoeveel keer kleiner wordt het energieverlies in de kabel?`, eenheid: 'keer', antwoord: k * k,
+      return { stappen: [st('Zelfde vermogen.', `${eq(`<i>P</i> = <i>U</i> · <i>I</i> &nbsp;dus&nbsp; <i>I</i> = ${fr('<i>P</i>', '<i>U</i>')}`)}Wordt de spanning ${jij(k + '×')} zo groot, dan wordt de stroom ${k}× zo klein.`), st('Verlies in de kabel.', `${eq('<i>P</i><sub>verlies</sub> = <i>I</i>² · <i>R</i>')}De weerstand <i>R</i> van de kabel blijft gelijk.`), st('Kwadraat.', 'Wat gebeurt er met <i>I</i>² als <i>I</i> een aantal keer zo klein wordt?')], onderwerp: 'Transport', tekst: `Een hoogspanningskabel transporteert hetzelfde vermogen, maar de spanning wordt ${k} keer zo hoog. Hoeveel keer kleiner wordt het energieverlies in de kabel?`, eenheid: 'keer', antwoord: k * k,
         uitleg: `I = P / U, dus de stroom wordt ${k} keer zo klein. Het verlies is P_verlies = I² · R, dus ${k}² = ${k * k} keer zo klein.` };
     },
     (r, s, kies) => {
       const c = kies([3, 3.5, 4]), Q = kies([20, 25, 30, 36]);
       const a = Q * 1e9 / 3.6e6 / c;
-      return { hint: ['COP en de geleverde warmte in GJ', 'elektrische energie in kWh', 'GJ → MJ (× 1000) → kWh (÷ 3,6); E_elektrisch = Q ÷ COP'], onderwerp: 'Warmtepomp', tekst: `Een warmtepomp met COP ${f(c, 1)} levert een huis ${Q} GJ warmte per jaar. Hoeveel kWh elektriciteit kost dat? (1 kWh = 3,6 MJ)`, eenheid: 'kWh', antwoord: a,
+      return { stappen: [st('GJ naar kWh.', `1 GJ = 1000 MJ en 1 kWh = 3,6 MJ. Reken ${jij(Q + ' GJ')} dus eerst om naar MJ en deel door 3,6.`), st('COP.', `${eq(`COP = ${fr('<i>Q</i><sub>warmte</sub>', '<i>E</i><sub>elektrisch</sub>')} &nbsp;dus&nbsp; <i>E</i><sub>elektrisch</sub> = ${fr('<i>Q</i><sub>warmte</sub>', 'COP')}`)}Met COP = ${jij(f(c, 1))}.`)], onderwerp: 'Warmtepomp', tekst: `Een warmtepomp met COP ${f(c, 1)} levert een huis ${Q} GJ warmte per jaar. Hoeveel kWh elektriciteit kost dat? (1 kWh = 3,6 MJ)`, eenheid: 'kWh', antwoord: a,
         uitleg: `${Q} GJ = ${toon(Q * 1e3)} MJ = ${toon(Q * 1e3 / 3.6)} kWh warmte. COP = Q / E_elektrisch, dus E = ${toon(Q * 1e3 / 3.6)} / ${f(c, 1)} = ${toon(a)} kWh.` };
     },
     (r, s, kies) => {
       const Q = kies([20, 25, 30, 40]);
       const a = Q * 1000 / 32;
-      return { hint: ['warmte in GJ en de verbrandingswarmte in MJ/m³', 'volume gas in m³', 'GJ → MJ (× 1000); V = E ÷ verbrandingswarmte (kijk naar de eenheid MJ/m³)'], onderwerp: 'Verbranding', tekst: `Een huis met een cv-ketel gebruikt ${Q} GJ warmte per jaar. Aardgas heeft een verbrandingswarmte van 32 MJ/m³. Hoeveel m³ gas is nodig (ga uit van een rendement van 100 %)?`, eenheid: 'm³', antwoord: a,
+      return { stappen: [st('GJ naar MJ.', `${jij(Q + ' GJ')} = ${Q} × 1000 MJ.`), st('Kijk naar de eenheid.', `32 MJ/m³ betekent: elke m³ gas levert 32 MJ.`), st('Volume.', `${eq(`<i>V</i> = ${fr('<i>E</i>', 'verbrandingswarmte')}`)}MJ gedeeld door MJ/m³ geeft m³.`)], onderwerp: 'Verbranding', tekst: `Een huis met een cv-ketel gebruikt ${Q} GJ warmte per jaar. Aardgas heeft een verbrandingswarmte van 32 MJ/m³. Hoeveel m³ gas is nodig (ga uit van een rendement van 100 %)?`, eenheid: 'm³', antwoord: a,
         uitleg: `${Q} GJ = ${f(Q * 1000, 0)} MJ. ${f(Q * 1000, 0)} MJ / 32 MJ/m³ = ${toon(a)} m³. De eenheid MJ/m³ vertelt je dat je door de verbrandingswarmte moet delen.` };
     },
     (r, s, kies) => {
       const k = kies([0.35, 0.4, 0.45]), E2 = s.laatste && s.laatste.gasMWh > 5000 ? Math.round(s.laatste.gasMWh / 1000) : kies([20, 40, 60]);
       const a = k * E2;
-      return { hint: ['uitstoot in kg per kWh en de energie in GWh', 'CO₂ in kton', 'GWh → kWh (× 10⁶); massa = kWh × kg per kWh; kg → kton (÷ 10⁶)'], onderwerp: 'CO₂', tekst: `Je gascentrale stoot ${f(k, 2)} kg CO₂ uit per kWh en leverde ${E2} GWh. Hoeveel kton CO₂ is dat?`, eenheid: 'kton', antwoord: a,
+      return { stappen: [st('GWh naar kWh.', `${jij(E2 + ' GWh')} = ${E2} × 10⁶ kWh.`), st('Uitstoot.', `${eq(`<i>m</i><sub>CO₂</sub> = <i>E</i> × ${jij(f(k, 2) + ' kg/kWh')}`)}Dat geeft kg.`), st('kg naar kton.', '1 kton = 10⁶ kg.')], onderwerp: 'CO₂', tekst: `Je gascentrale stoot ${f(k, 2)} kg CO₂ uit per kWh en leverde ${E2} GWh. Hoeveel kton CO₂ is dat?`, eenheid: 'kton', antwoord: a,
         uitleg: `${E2} GWh = ${toon(E2 * 1e6)} kWh. × ${f(k, 2)} kg = ${toon(a * 1e6)} kg = ${toon(a)} kton (1 kton = 10⁶ kg).` };
     },
     (r, s, kies) => {
       const n = kies([500, 800, 1200, 2000]), P = kies([7.4, 11, 3.7]);
       const a = n * P / 1000;
-      return { hint: ['aantal auto’s en het laadvermogen per auto in kW', 'totaal vermogen in MW', 'P_totaal = aantal × P_per_auto; kW → MW (÷ 1000)'], onderwerp: 'Vermogen', tekst: `Om 18 uur zetten ${f(n, 0)} mensen tegelijk hun elektrische auto aan de lader, elk met ${f(P, 1)} kW. Hoeveel MW extra vraag is dat?`, eenheid: 'MW', antwoord: a,
+      return { stappen: [st('Tegelijk laden.', `Vermogens van apparaten die tegelijk aan staan tel je op:${eq(`<i>P</i><sub>totaal</sub> = aantal · <i>P</i><sub>auto</sub> = ${jij(f(n, 0))} · ${jij(f(P, 1) + ' kW')}`)}`), st('kW naar MW.', '1 MW = 1000 kW.')], onderwerp: 'Vermogen', tekst: `Om 18 uur zetten ${f(n, 0)} mensen tegelijk hun elektrische auto aan de lader, elk met ${f(P, 1)} kW. Hoeveel MW extra vraag is dat?`, eenheid: 'MW', antwoord: a,
         uitleg: `${f(n, 0)} × ${f(P, 1)} kW = ${toon(n * P)} kW = ${toon(a)} MW. Daarom helpt slim laden: niet iedereen tegelijk.` };
     },
     (r, s, kies) => {
       const Q1 = kies([40, 45, 50]), Q2 = kies([25, 28, 30]), c = kies([3, 4]);
       const a = (Q1 - Q2) * 1e9 / 3.6e6 / c;
-      return { hint: ['warmtevraag voor en na isolatie in GJ en de COP', 'bespaarde elektrische energie in kWh', 'bespaarde warmte = Q_voor − Q_na; GJ → kWh (× 1000 ÷ 3,6); E = Q ÷ COP'], onderwerp: 'Isolatie', voorkennis: 'Isoleren betekent minder warmteverlies door muren, dak, vloer en ramen. Het huis heeft dan minder warmte nodig, dus de warmtepomp hoeft minder te werken.',
+      return { stappen: [st('Bespaarde warmte.', `${eq(`Δ<i>Q</i> = <i>Q</i><sub>voor</sub> − <i>Q</i><sub>na</sub> = ${jij(Q1 + ' GJ')} − ${jij(Q2 + ' GJ')}`)}`), st('GJ naar kWh.', '1 GJ = 1000 MJ en 1 kWh = 3,6 MJ.'), st('Met de COP.', `${eq(`<i>E</i><sub>elektrisch</sub> = ${fr('Δ<i>Q</i>', 'COP')}`)}Met COP = ${jij(String(c))}.`)], onderwerp: 'Isolatie', voorkennis: 'Isoleren betekent minder warmteverlies door muren, dak, vloer en ramen. Het huis heeft dan minder warmte nodig, dus de warmtepomp hoeft minder te werken.',
         tekst: `Na isolatie daalt de warmtevraag van een huis van ${Q1} naar ${Q2} GJ per jaar. De warmtepomp heeft een COP van ${c}. Hoeveel kWh elektriciteit bespaar je per jaar? (1 kWh = 3,6 MJ)`, eenheid: 'kWh', antwoord: a,
         uitleg: `Besparing warmte: ${Q1 - Q2} GJ = ${toon((Q1 - Q2) * 1e3 / 3.6)} kWh. Elektriciteit: ${toon((Q1 - Q2) * 1e3 / 3.6)} / ${c} = ${toon(a)} kWh.` };
     },
     (r, s, kies) => {
       const P = kies([10, 20, 30]), eta = kies([50, 55, 60]);
       const a = P * 1e6 / (eta / 100) / 10.8e6;
-      return { hint: ['elektrisch vermogen in MW, rendement en verbrandingswarmte in MJ/m³', 'debiet in m³/s', 'P_in = P_uit ÷ η; MW = MJ per seconde; debiet = P_in ÷ verbrandingswarmte'], onderwerp: 'Debiet', tekst: `Een waterstofcentrale levert ${P} MW elektrisch vermogen met een rendement van ${eta} %. Waterstof heeft een verbrandingswarmte van 10,8 MJ/m³. Welk debiet waterstof (in m³ per seconde) is nodig?`, eenheid: 'm³/s', antwoord: a,
+      return { stappen: [st('Hoeveel vermogen gaat erin?', `${eq(`<i>P</i><sub>in</sub> = ${fr('<i>P</i><sub>uit</sub>', 'η')}`)}Met <i>P</i><sub>uit</sub> = ${jij(P + ' MW')} en η = ${jij(f(eta / 100, 2))}.`), st('MW is MJ per seconde.', '1 MW = 10⁶ J/s = 1 MJ per seconde.'), st('Debiet.', `${eq(`debiet = ${fr('<i>P</i><sub>in</sub>', 'verbrandingswarmte')}`)}MJ/s gedeeld door MJ/m³ geeft m³/s.`)], onderwerp: 'Debiet', tekst: `Een waterstofcentrale levert ${P} MW elektrisch vermogen met een rendement van ${eta} %. Waterstof heeft een verbrandingswarmte van 10,8 MJ/m³. Welk debiet waterstof (in m³ per seconde) is nodig?`, eenheid: 'm³/s', antwoord: a,
         uitleg: `Nodig chemisch vermogen: ${P} / ${f(eta / 100, 2)} = ${toon(P / (eta / 100))} MW = ${toon(P / (eta / 100))} MJ per seconde. Debiet = ${toon(P / (eta / 100))} / 10,8 = ${toon(a)} m³/s.` };
     },
   ];
+
+  // welke vragen passen bij welke gebeurtenis (nummers van de sjablonen hierboven)
+  const BIJ = {
+    rustig: [[8, 7, 14], ''],
+    wp: [[9, 13], 'Steeds meer huizen krijgen een warmtepomp.'],
+    ev: [[12], 'Op doordeweekse avonden zijn alle laadpalen tegelijk bezet.'],
+    wijk: [[0, 1], 'De nieuwe wijk moet van stroom worden voorzien.'],
+    dc: [[8], 'Een datacenter heeft een eigen aansluiting op het hoogspanningsnet nodig.'],
+    bus: [[12, 5], 'Het busbedrijf denkt na over laden en opslag.'],
+    bedrijf: [[8], 'Het bedrijventerrein krijgt een nieuwe aansluiting op het net.'],
+    koud: [[10, 9, 13], 'Door de kou stijgt het energiegebruik voor verwarming.'],
+    subsidie: [[13, 1], 'De subsidie mag naar isolatie of zonnepanelen.'],
+    gasprijs: [[4, 10, 11], 'Door de hoge gasprijs telt elke kWh uit gas.'],
+    batprijs: [[5, 6], 'Met goedkopere batterijen wordt opslag interessant.'],
+    zonprijs: [[1], 'Zonnepanelen zijn goedkoper geworden.'],
+    protest: [[3, 2], 'Omwonenden willen weten wat een windturbine eigenlijk oplevert.'],
+    zonneweide: [[1], 'De boer wil weten hoeveel panelen er nodig zijn.'],
+    boerwind: [[2, 3], 'De boeren willen weten wat hun turbine oplevert.'],
+    storing: [[4, 11], 'Door de storing kijkt de raad kritisch naar de gascentrale.'],
+    windstilte: [[5, 7, 14], 'Tijdens de windstilte moet de stroom uit opslag komen.'],
+    hitte: [[4, 11], 'In de hitte draaien de centrales minder goed.'],
+  };
 
   function voorJaar(s) {
     // vaste, per speler geschudde volgorde: eerst alle sjablonen één keer
@@ -1613,10 +1669,11 @@ const Vragen = (function () {
     const schud = a => a.map(x => [r0(), x]).sort((p, q) => p[0] - q[0]).map(p => p[1]);
     const volg = schud(makkelijk).concat(schud(SJABLONEN.map((_, i) => i).filter(i => !makkelijk.includes(i))));
     const t = s.jaar - E.START;
-    const idx = volg[t % volg.length];
     const r = E.mulberry32((s.seed * 31 + s.jaar * 7919) >>> 0);
+    const bij = BIJ[s.gebeurtenis && s.gebeurtenis.id];
+    const idx = bij ? bij[0][Math.floor(r() * bij[0].length)] : volg[t % volg.length];
     const kies = a => a[Math.floor(r() * a.length)];
-    return Object.assign({ idx }, SJABLONEN[idx](r, s, kies));
+    return Object.assign({ idx, aanleiding: bij ? bij[1] : '' }, SJABLONEN[idx](r, s, kies));
   }
 
   function leesGetal(txt) {
@@ -1703,7 +1760,7 @@ const Vragen = (function () {
     const bewaard = laden();
     $('verder').hidden = !(bewaard && !bewaard.s.over);
     spelerNu = speler();
-    $('startnaam').innerHTML = `Je bent <b>${esc(spelerNu.wethouder)}</b>, wethouder van <b>${esc(spelerNu.gemeente)}</b>.`;
+    $('startnaam').innerHTML = `Je bent <b>${esc(spelerNu.wethouder)}</b>, wethouder Energie van <b>${esc(spelerNu.gemeente)}</b>.`;
     const b = best();
     $('beststart').textContent = b ? `Jouw beste resultaat in deze browser: ${b} jaar.` : '';
   }
@@ -1753,7 +1810,7 @@ const Vragen = (function () {
   }
   function aanDeSlag() {
     if (fase !== 'nieuwjaar' || E.moetKiezen(s)) return;
-    if (!s.vraag || s.vraag.jaar !== s.jaar) s.vraag = { jaar: s.jaar, status: 'open', invoer: '' };
+    if (s.vraag && s.vraag.jaar === s.jaar && s.vraag.status === 'open') return;
     fase = 'bouwen'; snapshot = E.kloon(s); weergave = 'dagen';
     opslaan(); render();
   }
@@ -1773,6 +1830,7 @@ const Vragen = (function () {
 
   // ---------- render ----------
   function render() {
+    $('tipklein').hidden = true;
     renderKop(); renderJaar(); renderBouw(); renderMeters(); renderMidden(); renderActie(); renderJaarOverlay();
     if (groot) tekenGroot();
   }
@@ -1785,7 +1843,7 @@ const Vragen = (function () {
     $('kop-gemeente').textContent = GEM();
     $('kop-jaar').textContent = s.jaar;
     $('kop-hh').textContent = f(s.hh, 0) + ' huishoudens';
-    $('kop-wethouder').textContent = 'wethouder ' + naam().wethouder;
+    $('kop-wethouder').textContent = 'wethouder Energie ' + naam().wethouder;
     let b = '';
     for (let i = 0; i < E.P.maxBlackouts; i++) b += boltSvg(i < s.blackouts);
     $('bolts').innerHTML = b;
@@ -1823,27 +1881,27 @@ const Vragen = (function () {
     });
   }
 
-  function beloning() { return 0.04 * E.inkomen(s) * (1 + 0.5 * Math.min(s.streak || 0, 4)); }
-  function renderVraag() {
-    const st = s.vraag, v = Vragen.voorJaar(s), g = s.gebeurtenis || {};
-    let html = `<div class="icoon">🧮</div><div style="flex:1;min-width:0">`;
+  function beloning() { return 0.15 * E.inkomen(s) * (1 + 0.5 * Math.min(s.streak || 0, 4)); }
+
+  // vraag van de gemeenteraad, gekoppeld aan de gebeurtenis (in het tussenscherm)
+  function renderVraag(doel) {
+    const st = s.vraag, v = Vragen.voorJaar(s);
+    let html = `<div class="vraagkop">De gemeenteraad wil het weten</div>${v.aanleiding ? `<div class="aanleiding">${esc(v.aanleiding)}</div>` : ''}`;
     if (st.status === 'open') {
-      const bel = beloning() * (st.hint ? 0.5 : 1);
-      html += `<div class="titel">Rekenvraag · ${esc(v.onderwerp)} <span class="vraagbeloning">goed = +${f(bel)} M€${s.streak ? ` (reeks ${s.streak + 1})` : ''}${st.hint ? ' · met hint' : ''}</span></div>
-        ${v.voorkennis ? `<div class="voorkennis">${begrippen(v.voorkennis)}</div>` : ''}
-        <div class="tekst">${begrippen(v.tekst)}</div>
-        ${st.hint ? `<ol class="hintstappen"><li><b>Gegeven:</b> ${begrippen(v.hint[0])}</li><li><b>Gevraagd:</b> ${begrippen(v.hint[1])}</li><li><b>Formule:</b> ${begrippen(v.hint[2])}</li><li><b>Reken uit</b> en controleer of je antwoord in ${esc(v.eenheid)} is.</li></ol>` : ''}
+      html += `${v.voorkennis ? `<div class="voorkennis">${begrippen(v.voorkennis)}</div>` : ''}
+        <p class="jp-tekst">${begrippen(v.tekst)}</p>
+        <details class="how" id="vraag-stappen" ${st.stappenOpen ? 'open' : ''}><summary>Hoe werkt dit? Stappenplan</summary><ol>${v.stappen.map(x => `<li>${x}</li>`).join('')}</ol></details>
         <div class="vraaginvoer"><input id="vraag-in" inputmode="decimal" autocomplete="off" placeholder="antwoord" value="${esc(st.invoer || '')}"><span>${esc(v.eenheid)}</span>
-        <button class="knop klein-knop" id="vraag-ok">Controleer</button>${st.hint ? '' : '<button class="uitlegknop" id="vraag-hint">Hint (halve beloning)</button>'}<button class="uitlegknop" id="vraag-over">Overslaan</button></div>
-        <div class="vraagfout" id="vraag-fout"></div>`;
-    } else if (st.status === 'goed') {
-      html += `<div class="titel goedtekst">✓ Goed! +${f(st.beloning)} M€${s.streak > 1 ? ` · reeks van ${s.streak}` : ''}</div><div class="klein">${begrippen(v.uitleg)}</div><div class="klein evtitel">${esc(g.titel || '')}</div>`;
-    } else if (st.status === 'fout') {
-      html += `<div class="titel fouttekst">Helaas: het antwoord is ${Vragen.toon(v.antwoord)} ${esc(v.eenheid)}</div><div class="klein">${begrippen(v.uitleg)}</div><div class="klein evtitel">${esc(g.titel || '')}</div>`;
+        <button class="knop klein-knop" id="vraag-ok">Controleer</button><button class="uitlegknop" id="vraag-over">Overslaan</button></div>
+        <div class="vraagfout" id="vraag-fout"></div>
+        <div class="vraagbeloning-regel"><span class="vraagbeloning">goed antwoord: +${f(beloning())} M€${s.streak ? ` (reeks ${s.streak + 1})` : ''}</span></div>`;
     } else {
-      html += `<div class="titel">${esc(g.titel || '')}</div><div class="klein">Rekenvraag overgeslagen.</div>`;
+      html += `<p class="jp-tekst">${begrippen(v.tekst)}</p>`;
+      if (st.status === 'goed') html += `<div class="titel goedtekst">✓ Goed! +${f(st.beloning)} M€${s.streak > 1 ? ` · reeks van ${s.streak}` : ''}</div><div class="uitlegblok">${begrippen(v.uitleg)}</div>`;
+      else if (st.status === 'fout') html += `<div class="titel fouttekst">Helaas: het antwoord is ${Vragen.toon(v.antwoord)} ${esc(v.eenheid)}</div><div class="uitlegblok">${begrippen(v.uitleg)}</div>`;
+      else html += `<p class="klein">Overgeslagen.</p>`;
     }
-    $('jaarkaart').innerHTML = html + '</div>';
+    doel.innerHTML = html;
     if (st.status !== 'open') return;
     const inp = $('vraag-in');
     inp.addEventListener('input', () => { st.invoer = inp.value; $('vraag-fout').textContent = ''; });
@@ -1851,17 +1909,16 @@ const Vragen = (function () {
       const goed = Vragen.controleer(v, inp.value);
       if (goed === null) { $('vraag-fout').textContent = 'Typ een getal, bijvoorbeeld 12,5 of 3,2·10^4.'; return; }
       st.status = goed ? 'goed' : 'fout';
-      st.beloning = E.rekenvraagResultaat(s, goed, st.hint ? 0.5 : 1);
+      st.beloning = E.rekenvraagResultaat(s, goed);
       opslaan(); render();
     };
     $('vraag-ok').addEventListener('click', ok);
-    if ($('vraag-hint')) $('vraag-hint').addEventListener('click', () => { st.hint = true; opslaan(); render(); setTimeout(() => { const i = $('vraag-in'); if (i) i.focus(); }, 0); });
     inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); ok(); } });
+    $('vraag-stappen').addEventListener('toggle', () => { st.stappenOpen = $('vraag-stappen').open; });
     $('vraag-over').addEventListener('click', () => { st.status = 'over'; E.rekenvraagResultaat(s, false); opslaan(); render(); });
   }
 
   function renderJaar() {
-    if (fase === 'bouwen' && s.vraag && s.vraag.jaar === s.jaar) return renderVraag();
     const g = s.gebeurtenis || { titel: '', tekst: '' };
     let keuze = '';
     if (g.opties && g.gekozen != null) keuze = `<div class="gekozen">Jouw keuze: <b>${esc(g.opties[g.gekozen].label)}</b> · ${esc(g.opties[g.gekozen].uitleg)}</div>`;
@@ -1874,6 +1931,10 @@ const Vragen = (function () {
     const toon = fase === 'nieuwjaar' && !$('spel').hidden && $('einde').hidden;
     $('jaaroverlay').hidden = !toon;
     if (!toon) return;
+    // eens in de vijf jaar hoort bij de gebeurtenis een vraag van de gemeenteraad
+    const vraagJaar = E.isVraagJaar(s);
+    if (vraagJaar && (!s.vraag || s.vraag.jaar !== s.jaar)) s.vraag = { jaar: s.jaar, status: 'open', invoer: '' };
+    const vraagOpen = vraagJaar && s.vraag.status === 'open';
     const g = s.gebeurtenis || { titel: '', tekst: '' };
     let keuze = '';
     if (g.opties) {
@@ -1881,19 +1942,21 @@ const Vragen = (function () {
         ? `<div class="keuzes">${g.opties.map((o, i) => `<button class="keuze" data-kies="${i}" ${E.kanKiezen(s, i) ? '' : 'disabled'}><b>${esc(o.label)}</b><small>${esc(o.uitleg)}${E.kanKiezen(s, i) ? '' : ' · te weinig geld'}</small></button>`).join('')}</div>`
         : `<div class="gekozen">Jouw keuze: <b>${esc(g.opties[g.gekozen].label)}</b> · ${esc(g.opties[g.gekozen].uitleg)}</div>`;
     }
-    const wacht = E.moetKiezen(s);
+    const wacht = E.moetKiezen(s) || vraagOpen;
     $('jaarpaneel').innerHTML = `
       <div class="jp-jaar">${s.jaar}</div>
       <div class="jp-icoon">${ICOON[g.id] || '🏛️'}</div>
       <h2>${esc(g.titel)}</h2>
       <p class="jp-tekst">${begrippen(g.tekst)}</p>
       ${keuze}
+      ${vraagJaar ? '<div class="vraagdeel" id="vraagdeel"></div>' : ''}
       ${nieuws.length ? `<ul class="jp-nieuws">${nieuws.map(n => `<li>${begrippen(n)}</li>`).join('')}</ul>` : ''}
-      <button class="knop" id="jp-verder" ${wacht ? 'disabled' : ''}>${wacht ? 'Maak eerst een keuze' : 'Aan de slag ▶'}</button>`;
+      <button class="knop" id="jp-verder" ${wacht ? 'disabled' : ''}>${E.moetKiezen(s) ? 'Maak eerst een keuze' : vraagOpen ? 'Beantwoord eerst de vraag' : 'Aan de slag ▶'}</button>`;
     $('jaarpaneel').querySelectorAll('[data-kies]').forEach(b => b.addEventListener('click', () => {
       if (E.kies(s, +b.dataset.kies)) { opslaan(); render(); }
     }));
     $('jp-verder').addEventListener('click', aanDeSlag);
+    if (vraagJaar) renderVraag($('vraagdeel'));
   }
 
   function renderBouw() {
@@ -2369,7 +2432,7 @@ const Vragen = (function () {
     const maxCat = Math.max(1, ...perCat.map(c => c.bedrag));
     $('einde').innerHTML = `<div class="paneel rapport">
       <div class="rapportkop">
-        <div><h2>Eindrapport</h2><div class="klein">Wethouder ${esc(nm.wethouder)} · ${esc(GEM())} · code ${esc(nm.code)}</div></div>
+        <div><h2>Eindrapport</h2><div class="klein">Wethouder Energie ${esc(nm.wethouder)} · ${esc(GEM())} · code ${esc(nm.code)}</div></div>
         <div class="rapportknoppen"><button class="knop licht" id="printen">Print / pdf</button><button class="knop" id="opnieuw">Speel opnieuw</button></div>
       </div>
       <div class="einde-score">${esc(GEM())} hield het ${n} jaar vol <span style="white-space:nowrap">(${E.START}–${s.jaar})</span>.</div>
