@@ -527,6 +527,15 @@ details.how.echt ul { margin: 2px 0 8px; padding-left: 20px; }
 .sluit svg { display: block; }
 .sluit:hover { background: #f6f3ec; }
 
+/* gebeurtenisbalk: kort, klikbaar */
+.jk-knop { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; background: none; border: 0; padding: 2px 0; text-align: left; color: var(--inkt); font: inherit; cursor: pointer; }
+.jk-knop:hover .jk-regel b { text-decoration: underline; }
+#jaarkaart .jk-regel { cursor: pointer; }
+.jk-info { flex: none; color: var(--accent2); font-size: 15px; }
+#gebeurtenis .jaarpaneel .gekozen { margin: 4px 0 14px; }
+#jaarkaart .jk-knop .jk-regel { flex: 0 1 auto; }
+.jk-info { margin-right: auto; }
+
 </style>
 </head>
 <body>
@@ -613,6 +622,8 @@ details.how.echt ul { margin: 2px 0 8px; padding-left: 20px; }
     <div class="bv-voet" id="bv-voet"></div>
   </div>
 </div>
+
+<div id="gebeurtenis" class="overlay" hidden><div class="paneel jaarpaneel" id="gebeurtenispaneel" role="dialog" aria-label="Gebeurtenis"></div></div>
 
 <div id="opnieuwvraag" class="overlay" hidden>
   <div class="paneel" style="max-width:420px">
@@ -2302,16 +2313,33 @@ const Vragen = (function () {
     $('vraag-over').addEventListener('click', () => { st.status = 'over'; E.rekenvraagResultaat(s, false); opslaan(); render(); });
   }
 
+  // uitleg bij een keuze alleen tonen als er echt iets verandert
+  const keuzeUitleg = u => u && !/^Niets verandert/i.test(u) ? u : '';
+  function gekozenHtml(g) {
+    const o = g.opties[g.gekozen], u = keuzeUitleg(o.uitleg);
+    return `<div class="gekozen">Jouw keuze: <b>${esc(o.label)}</b>${u ? ` · ${esc(u)}` : ''}</div>`;
+  }
   function renderJaar() {
     const g = s.gebeurtenis || { titel: '', tekst: '' };
-    let keuze = '';
-    if (g.opties && g.gekozen != null) keuze = ` Jouw keuze: ${g.opties[g.gekozen].label} (${g.opties[g.gekozen].uitleg}).`;
-    const tip = `${g.titel}\n${g.tekst}${keuze ? '\n' + keuze.trim() : ''}`;
+    const keuze = g.opties && g.gekozen != null ? ` · jij koos: <i>${esc(g.opties[g.gekozen].label)}</i>` : '';
     const bouwen = fase === 'bouwen' && !s.over;
-    $('jaarkaart').innerHTML = `<span class="icoon">${ICOON[g.id] || '🏛️'}</span><span class="jk-regel" data-tip="${esc(tip)}"><b>${esc(g.titel)}:</b> ${esc(g.tekst)}${esc(keuze)}</span>
+    $('jaarkaart').innerHTML = `<button class="jk-knop" id="jk-open" title="Lees de gebeurtenis"><span class="icoon">${ICOON[g.id] || '🏛️'}</span><span class="jk-regel"><b>${esc(g.titel)}</b>${keuze}</span><span class="jk-info">ⓘ</span></button>
       ${bouwen ? '<button class="knop bouwknop" id="bouwknop">🏗️ Bouwen</button>' : ''}`;
+    $('jk-open').addEventListener('click', openGebeurtenis);
     if (bouwen) $('bouwknop').addEventListener('click', openBouw);
   }
+  function openGebeurtenis() {
+    const g = s.gebeurtenis || { titel: '', tekst: '' };
+    $('gebeurtenispaneel').innerHTML = `<div class="jp-jaar">${s.jaar}</div>
+      <div class="jp-icoon">${ICOON[g.id] || '🏛️'}</div>
+      <h2>${esc(g.titel)}</h2>
+      <p class="jp-tekst">${begrippen(g.tekst)}</p>
+      ${g.opties && g.gekozen != null ? gekozenHtml(g) : ''}
+      <button class="knop" id="gb-sluit">Sluiten</button>`;
+    $('gebeurtenis').hidden = false; $('tipklein').hidden = true;
+    $('gb-sluit').addEventListener('click', sluitGebeurtenis);
+  }
+  function sluitGebeurtenis() { $('gebeurtenis').hidden = true; }
 
   // ---------- tussenscherm: hoe ging het jaar, en wat gebeurt er nu? ----------
   const LINTJE = 'Koningin Amalia (74) speldt je een lintje op: je wordt Ridder in de Orde van Oranje-Nassau.';
@@ -2365,7 +2393,7 @@ const Vragen = (function () {
     if (g.opties) {
       keuze = g.gekozen == null
         ? `<div class="keuzes">${g.opties.map((o, i) => `<button class="keuze" data-kies="${i}" ${E.kanKiezen(s, i) ? '' : 'disabled'}><b>${esc(o.label)}</b><small>${esc(o.uitleg)}${E.kanKiezen(s, i) ? '' : ' · kan nu niet'}</small></button>`).join('')}</div>`
-        : `<div class="gekozen">Jouw keuze: <b>${esc(g.opties[g.gekozen].label)}</b> · ${esc(g.opties[g.gekozen].uitleg)}</div>`;
+        : gekozenHtml(g);
     }
     const wacht = E.moetKiezen(s) || vraagOpen;
     $('jaarpaneel').innerHTML = `
@@ -3255,6 +3283,7 @@ const Vragen = (function () {
     window.addEventListener('resize', () => { if (bv.open) tekenBvDagen(); });
     $('opnieuwvraag').addEventListener('click', e => { if (e.target.id === 'opnieuwvraag') $('opnieuwvraag').hidden = true; });
     $('sluituitleg').addEventListener('click', sluitUitleg);
+    $('gebeurtenis').addEventListener('click', e => { if (e.target.id === 'gebeurtenis') sluitGebeurtenis(); });
     $('uitleg').addEventListener('click', e => { if (e.target.id === 'uitleg') sluitUitleg(); });
     $('wk-kaart').addEventListener('click', () => zetWeergave('kaart'));
     $('kaartcv').addEventListener('click', () => { $('tipklein').hidden = true; openGroot({ type: 'kaart' }); });
@@ -3269,12 +3298,12 @@ const Vragen = (function () {
     window.addEventListener('resize', () => { if (groot) tekenGroot(); });
     $('wk-dagen').addEventListener('click', () => zetWeergave('dagen'));
     document.addEventListener('keydown', e => {
-      if (e.key === 'Escape') { if (!$('groot').hidden) sluitGroot(); else sluitBouw(); sluitUitleg(); $('opnieuwvraag').hidden = true; }
+      if (e.key === 'Escape') { if (!$('groot').hidden) sluitGroot(); else sluitBouw(); sluitUitleg(); sluitGebeurtenis(); $('opnieuwvraag').hidden = true; }
       if (groot && (e.key === 'ArrowRight' || e.key === 'ArrowLeft') && groot.type === 'dag') {
         const i = E.DAGEN.findIndex(d => d.id === groot.id), n = E.DAGEN.length;
         groot = { type: 'dag', id: E.DAGEN[(i + (e.key === 'ArrowRight' ? 1 : n - 1)) % n].id, res: groot.res, sub: groot.sub }; grootUur = null; tekenGroot(); return;
       }
-      if (e.key !== 'Enter' || $('spel').hidden || !$('uitleg').hidden || !$('einde').hidden || !$('groot').hidden || !$('opnieuwvraag').hidden || bv.open) return;
+      if (e.key !== 'Enter' || $('spel').hidden || !$('uitleg').hidden || !$('gebeurtenis').hidden || !$('einde').hidden || !$('groot').hidden || !$('opnieuwvraag').hidden || bv.open) return;
       if (document.activeElement && (document.activeElement.tagName === 'INPUT' || (document.activeElement.tagName === 'BUTTON' && !document.activeElement.classList.contains('knop')))) return;
       e.preventDefault();
       if (fase === 'nieuwjaar') aanDeSlag(); else if (fase === 'bouwen') naarVolgend();
