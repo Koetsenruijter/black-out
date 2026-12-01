@@ -522,6 +522,11 @@ details.how.echt { margin: 0 0 14px; font-size: 14.5px; }
 details.how.echt p { margin: 4px 0 8px; }
 details.how.echt ul { margin: 2px 0 8px; padding-left: 20px; }
 
+/* sluitknoppen: altijd zichtbaar kruisje (svg), in elke browser */
+.sluit { color: var(--inkt); display: inline-flex; align-items: center; justify-content: center; padding: 0; cursor: pointer; }
+.sluit svg { display: block; }
+.sluit:hover { background: #f6f3ec; }
+
 </style>
 </head>
 <body>
@@ -594,7 +599,7 @@ details.how.echt ul { margin: 2px 0 8px; padding-left: 20px; }
 
 <div id="bouwvenster" class="overlay" hidden>
   <div class="bv-paneel" role="dialog" aria-label="Bouwen">
-    <div class="bv-kop"><b id="bv-titel">Bouwen</b><span class="bv-uitlegregel klein" id="bv-uitlegregel"></span><button class="sluit" id="bv-sluit" aria-label="Sluiten">✕</button></div>
+    <div class="bv-kop"><b id="bv-titel">Bouwen</b><span class="bv-uitlegregel klein" id="bv-uitlegregel"></span><button class="sluit" id="bv-sluit" aria-label="Sluiten"><svg viewBox="0 0 14 14" width="14" height="14" aria-hidden="true"><path d="M2 2 12 12M12 2 2 12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></div>
     <div class="bv-meters" id="bv-meters"></div>
     <div class="bv-dagen">
       <div class="dag"><div class="dagnaam" id="bv-dn-zomer"></div><canvas id="bv-cv-zomer"></canvas><div class="dagsub" id="bv-ds-zomer"></div></div>
@@ -623,7 +628,7 @@ details.how.echt ul { margin: 2px 0 8px; padding-left: 20px; }
     <div class="groot-kop">
       <div><b id="groot-titel"></b> <span id="groot-sub" class="klein"></span></div>
       <div class="wissel" id="groot-dagen"><button data-dag="zomer">Zomer</button><button data-dag="winter">Winter</button><button data-dag="windstil">Windstil</button></div>
-      <button class="sluit" id="groot-sluit" aria-label="Sluiten">✕</button>
+      <button class="sluit" id="groot-sluit" aria-label="Sluiten"><svg viewBox="0 0 14 14" width="14" height="14" aria-hidden="true"><path d="M2 2 12 12M12 2 2 12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
     </div>
     <div class="groot-vak"><canvas id="grootcv"></canvas><div class="tip" id="groot-tip" hidden></div></div>
     <div class="legenda" id="groot-leg"></div>
@@ -2947,7 +2952,7 @@ const Vragen = (function () {
     if (!groot) return;
     const kaart = groot.type === 'kaart';
     $('groot-dagen').hidden = kaart;
-    $('groot-leg').innerHTML = kaart ? $('leg-kaart').innerHTML : $('leg-dagen').innerHTML;
+    $('groot-leg').innerHTML = kaart ? legendaKaart() : $('leg-dagen').innerHTML;
     if (kaart) {
       $('groot-titel').textContent = `${GEM()} in ${s.jaar}`;
       $('groot-sub').textContent = `${f(s.hh, 0)} huishoudens`;
@@ -2965,6 +2970,23 @@ const Vragen = (function () {
     ymax = Math.ceil(ymax * 1.05 / stap) * stap;
     grootGeo = teken($('grootcv'), dag, ymax, stap, { groot: true, uurAan: grootUur });
     $('groot-leg').innerHTML = legendaDag(dag, ymax);
+  }
+  // legenda bij de kaart: alleen wat er op de kaart staat
+  function legendaKaart() {
+    const b = Kaart.beeld(s);
+    const r = (kleur, naam, lijn) => `<span><i style="${lijn || `background:${kleur}`}"></i>${naam}</span>`;
+    return [
+      r('#F0997B', 'woningen'),
+      b.zon > 0 ? r('#378ADD', 'zonnepanelen') : '',
+      b.bedrijf ? r('#B4B2A9', 'bedrijven') : '',
+      b.dc ? r('#5F5E5A', 'datacenter') : '',
+      b.gas > 0 || b.gasBouw ? r('#888780', 'gascentrale') : '',
+      b.kern.some(k => k) ? r('#AFA9EC', 'kerncentrale') : '',
+      b.bat ? r('#1D9E75', 'batterij') : '',
+      b.h2 ? r('#5DCAA5', 'waterstof') : '',
+      r('', 'hoogspanning', 'background:#5F5E5A;height:2px'),
+      b.zee > 0 ? r('', 'kabel wind op zee', 'background:none;border-top:2px dashed #185FA5;height:0') : '',
+    ].join('');
   }
   // legenda met alleen wat er in deze grafiek echt te zien is
   function legendaDag(dag, ymax) {
