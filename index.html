@@ -583,6 +583,8 @@ details.how.echt ul { margin: 2px 0 8px; padding-left: 20px; }
 .rapportkop { padding-right: 46px; }
 @media print { #einde-sluit { display: none; } }
 
+.bv-naam.is-nieuw { color: #d0661c; }
+
 </style>
 </head>
 <body>
@@ -2824,7 +2826,7 @@ const Vragen = (function () {
     const knopTekst = id => id === 'gasDicht' ? 'Sluit' : id === 'gasOmbouw' ? 'Bouw om' : ['zon', 'isolatie'].includes(id) ? 'Subsidie' : ['net', 'import', ...TOGGLE].includes(id) ? 'Regel' : 'Bouw';
     const rij = (o, sub) => {
       const c = E.kanKopen(s, o.id), n = (s.gekochtDitJaar || {})[o.id] || 0;
-      const nieuw = o.vanaf && s.jaar - o.vanaf < 2 && !n ? '<span class="nieuw">nieuw</span>' : '';
+      const nieuw = o.vanaf && s.jaar - o.vanaf < 2 && !n;   // nieuw beschikbaar: naam in oranje
       const naam = sub ? KORT[o.id] : ({ zon: 'Zonnepanelen op daken', import: 'Energie van buiten kopen', bio: 'Biomassacentrale', aansluiting: 'Kleinere aansluiting nieuwbouw' }[o.id] || o.naam);
       const klaar = TOGGLE.includes(o.id) && o.huidig(s) && !n ? 'al ingevoerd'
         : o.id === 'isolatie' && o.huidig(s) >= o.max(s) && !n ? 'alle rondes gedaan'
@@ -2835,7 +2837,7 @@ const Vragen = (function () {
       return `<div class="bv-rij${sub ? ' sub' : ''}${o.id === bv.id ? ' aan' : ''}">
         <button class="bv-optie${c.ok ? '' : ' uit'}" data-id="${o.id}">
           ${sub ? '' : `<span class="stip" style="background:${STIP[o.id] || '#999'}"></span>`}
-          <span class="bv-naam">${esc(naam)}${nieuw}${n ? `<span class="bv-n">×${n}</span>` : ''}</span>
+          <span class="bv-naam${nieuw ? ' is-nieuw' : ''}"${nieuw ? ' title="Nieuw beschikbaar"' : ''}>${esc(naam)}${n ? `<span class="bv-n">×${n}</span>` : ''}</span>
           ${sub ? '' : `<span class="bv-nu">${esc(nuKort(o))}</span>`}
           <span class="bv-prijs">${klaar ? '' : `${esc(stapLabel(o))} · ${esc(prijsLabel(o))}${o.bouwtijd > 0 ? ` · ⏱ ${o.bouwtijd} jr` : ''}`}</span></button>
         ${n ? `<button class="bv-terug" data-min="${o.id}" title="Eén ongedaan maken" aria-label="Eén ongedaan maken">↶</button>` : ''}
