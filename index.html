@@ -577,6 +577,11 @@ details.how.echt ul { margin: 2px 0 8px; padding-left: 20px; }
   .jk-stop .lang { display: none; }
   .jk-stop .kort { display: inline; }
 }
+/* kruisje rechtsboven in het eindrapport, los van de knoppen */
+.rapport { position: relative; }
+#einde-sluit { position: absolute; top: 14px; right: 14px; border: 1px solid var(--lijn); background: #fff; border-radius: 9px; width: 38px; height: 38px; z-index: 2; }
+.rapportkop { padding-right: 46px; }
+@media print { #einde-sluit { display: none; } }
 
 </style>
 </head>
@@ -710,7 +715,7 @@ details.how.echt ul { margin: 2px 0 8px; padding-left: 20px; }
       <p>In het spel doe jij dat allemaal tegelijk, zodat je zelf de keuzes kunt maken.</p>
     </details>
     <p style="margin-bottom:4px"><b>Game over:</b> je wordt als wethouder naar huis gestuurd als</p>
-    <ul class="gameover-lijst"><li>er voor de derde keer een black-out is;</li><li>je CO₂-uitstoot meer dan twee keer de grens is;</li><li>je schuld groter wordt dan een heel jaarbudget.</li></ul>
+    <ul class="gameover-lijst"><li>er voor de vierde keer een black-out is;</li><li>je CO₂-uitstoot meer dan twee keer de grens is;</li><li>je schuld groter wordt dan een heel jaarbudget.</li></ul>
     <p><b>Let op het verschil:</b> <i>vermogen</i> (MW) is hoeveel energie per seconde; <i>energie</i> (MWh) is hoeveel in totaal. Een batterij heeft allebei: vermogen (hoe snel) en capaciteit (hoeveel).</p>
     <p class="klein">De diagrammen zijn een verwachting bij normaal weer. Het echte weer verschilt per jaar.</p>
     <div class="startknoppen" style="justify-content:flex-start"><button class="knop" id="sluituitleg">Begrepen</button></div>
@@ -752,11 +757,11 @@ const Engine = (function () {
     wpKW: { zomer: 0.08, winter: 0.5, windstil: 1.0 },   // gemiddeld elektrisch vermogen per warmtepomp
     evKW: 0.25,              // gemiddeld laadvermogen per auto (6 kWh per dag)
     gewicht: { zomer: 150, winter: 185, windstil: 30 },    // dagen per jaar
-    inkomenPerHH: 0.00065,   // M€ jaarbudget per huishouden (20 000 hh -> 13 M€)
+    inkomenPerHH: 0.00075,   // M€ jaarbudget per huishouden (20 000 hh -> 15 M€)
     gasPrijs: 0.06,          // M€ per GWh brandstof (± € 35/MWh gas, rendement 55 %)
     kernPrijs: 0.03,
     importPrijs: 0.07,       // M€ per GWh geïmporteerde stroom
-    importWindstil: 0.4,     // op windstille dagen kunnen de buren maar 40 % leveren        // M€ per GWh uit kern (uranium + bediening)
+    importWindstil: 0.5,     // op windstille dagen kun je maar de helft inkopen        // M€ per GWh uit kern (uranium + bediening)
     exportPrijs: 0.02,
     bioPrijs: 0.12,          // M€ per GWh uit houtpellets (± € 45/MWh hout, rendement 37 %)
     bioVollast: 2000,        // houtvoorraad: zoveel vollasturen per jaar       // M€ per GWh verkocht overschot
@@ -766,7 +771,7 @@ const Engine = (function () {
     h2Keten: 0.7 * 0.9,      // elektrolyse x opslag
     h2Terug: 0.5,            // waterstof -> stroom
     blackoutDrempel: 0.01,   // tekort groter dan 1 % van de vraag in een uur
-    maxBlackouts: 3,
+    maxBlackouts: 4,
   };
 
   const PROFIEL = {
@@ -903,39 +908,39 @@ const Engine = (function () {
     },
     {
       id: 'windZee', groep: 'Opwekken', naam: 'Aandeel wind op zee', stap: 20, eenheid: 'MW',
-      uitleg: 'Veel en stabielere wind. Vanaf 2032. Vereist een net van minstens 60 MW.',
+      uitleg: 'Veel en stabielere wind. Vanaf 2032. Vereist een net van minstens 65 MW (drie keer netverzwaring).',
       kosten: () => 24, bouwtijd: 2, max: () => 240, huidig: s => s.cap.windZee, veld: 'windZee',
-      vanaf: 2032, voorwaarde: s => s.cap.net >= 60 ? '' : 'Eerst het net verzwaren tot 60 MW',
+      vanaf: 2032, voorwaarde: s => s.cap.net >= 65 ? '' : 'Eerst het net verzwaren tot 65 MW',
     },
     {
       id: 'batVerm', groep: 'Opslaan', naam: 'Batterij: vermogen', stap: 5, eenheid: 'MW',
-      uitleg: 'Hoe snel de batterij kan laden en ontladen.',
+      uitleg: 'Hoe snel de batterij kan laden en ontladen. De batterij is opslag voor één dag: hij laadt alleen met een overschot (meestal zon overdag) en levert dat ’s avonds terug. Er komt 90 % terug.',
       kosten: s => 1.0 * s.prijs.bat, bouwtijd: 0, max: () => 400, huidig: s => s.cap.batVerm, veld: 'batVerm',
     },
     {
       id: 'batCap', groep: 'Opslaan', naam: 'Batterij: capaciteit', stap: 20, eenheid: 'MWh',
-      uitleg: 'Hoeveel energie de batterij kan bevatten.',
+      uitleg: 'Hoeveel energie de batterij kan bevatten. Hij laadt alleen met een overschot: als zon, wind en kern meer leveren dan er gevraagd wordt.',
       kosten: s => 4 * s.prijs.bat, bouwtijd: 0, max: () => 2000, huidig: s => s.cap.batCap, veld: 'batCap',
     },
     {
       id: 'elektrolyse', groep: 'Opslaan', naam: 'Elektrolyser', stap: 10, eenheid: 'MW',
-      uitleg: 'Maakt van een overschot aan elektrische energie (vooral in de zomer) waterstof en vult daarmee de tank. Werkt alleen samen met een waterstofcentrale. Vanaf 2035.',
+      uitleg: 'Maakt van een overschot aan elektrische energie (vooral in de zomer) waterstof en vult daarmee de tank: opslag voor het seizoen. Werkt alleen als er een overschot is; de elektrolyser gaat voor op de batterij. Werkt alleen samen met een waterstofcentrale. Vanaf 2035.',
       kosten: () => 6, bouwtijd: 2, max: () => 300, huidig: s => s.cap.elektrolyse, veld: 'elektrolyse', vanaf: 2035,
     },
     {
       id: 'h2centrale', groep: 'Opslaan', naam: 'Waterstofcentrale', stap: 10, eenheid: 'MW',
-      uitleg: 'Maakt op windstille dagen van de waterstof uit de tank weer elektrische energie, zonder CO₂. Is de tank leeg, dan levert hij niets. Werkt alleen samen met een elektrolyser. Vanaf 2035.',
+      uitleg: 'Maakt op windstille dagen van de waterstof uit de tank weer elektrische energie, zonder CO₂. Van de energie die je erin stopt, komt maar ongeveer 30 % terug. Is de tank leeg, dan levert hij niets. Werkt alleen samen met een elektrolyser. Vanaf 2035.',
       kosten: () => 5, bouwtijd: 2, max: () => 300, huidig: s => s.cap.h2centrale, veld: 'h2centrale', vanaf: 2035,
     },
     {
       id: 'net', groep: 'Transport', naam: 'Netverzwaring', stap: 10, eenheid: 'MW',
-      uitleg: 'Je betaalt mee en de netbeheerder legt zwaardere kabels: meer transportcapaciteit. Anders raakt het net vol: netcongestie. Via het net verkoop je ook je overschot aan het landelijke net. Bouwtijd 2 jaar.',
-      kosten: () => 3, bouwtijd: 2, max: () => 1000, huidig: s => s.cap.net, veld: 'net',
+      uitleg: 'Je betaalt mee en de netbeheerder legt zwaardere kabels: meer transportcapaciteit. Anders raakt het net vol: netcongestie. Via het net verkoop je ook je overschot aan het landelijke net. Bouwtijd 1 jaar.',
+      kosten: () => 3, bouwtijd: 1, max: () => 1000, huidig: s => s.cap.net, veld: 'net',
     },
     {
       id: 'import', groep: 'Transport', naam: 'Energie van buiten de gemeente kopen', stap: 10, eenheid: 'MW',
-      uitleg: 'Je reserveert vermogen bij partijen elders in Nederland en Europa. Bij een tekort koop je daar energie in; die komt via het landelijke net en je transformatorstation binnen. Op windstille, koude dagen is het overal krap: dan krijg je maar 40 %. Het spel kiest zelf wat het goedkoopst is: eigen gas of inkoop (met de CO₂ meegerekend). Maximaal 60 MW; onderhandelen duurt 1 jaar.',
-      kosten: () => 4, bouwtijd: 1, max: () => 60, huidig: s => s.cap.import, veld: 'import',
+      uitleg: 'Je reserveert vermogen bij partijen elders in Nederland en Europa. Bij een tekort koop je daar energie in; die komt via het landelijke net en je transformatorstation binnen. Op windstille, koude dagen is het overal krap: dan krijg je maar de helft. Het spel kiest zelf wat het goedkoopst is: eigen gas of inkoop (met de CO₂ meegerekend). Maximaal 60 MW; het contract geldt meteen.',
+      kosten: () => 4, bouwtijd: 0, max: () => 60, huidig: s => s.cap.import, veld: 'import',
     },
     {
       id: 'isolatie', groep: 'Gebruik', naam: 'Isolatieprogramma', stap: 1, eenheid: 'ronde',
@@ -1375,10 +1380,11 @@ const Engine = (function () {
         let laad = 0, ontlaad = 0, flex = 0, gas = 0, imp = 0, exp = 0, weg = 0, tekort = 0, h2in = 0, h2uit = 0, bio = 0;
         if (aanbod >= Dg) {
           let over = aanbod - Dg;
+          const fl = fl0 > 0 ? 0 : Math.max(0, Math.min(over, flexP, flexC - fsoc, c.net - Dg)); fsoc += fl; over -= fl; flex = fl0 - fl;
+          // seizoensopslag gaat voor: eerst waterstof maken, met de rest de batterij laden
+          h2in = Math.min(over, c.elektrolyse); over -= h2in;
           laad = Math.min(over, batP, (batC - soc) / P.batRendement);
           soc += laad * P.batRendement; over -= laad;
-          const fl = fl0 > 0 ? 0 : Math.max(0, Math.min(over, flexP, flexC - fsoc, c.net - Dg)); fsoc += fl; over -= fl; flex = fl0 - fl;
-          h2in = Math.min(over, c.elektrolyse); over -= h2in;
           exp = Math.min(over, c.net); weg = over - exp;
         } else {
           let tek = Dg - aanbod;
@@ -2549,7 +2555,7 @@ const Vragen = (function () {
     const nr = s.jaar - E.START + 1, keuze = nr > 1 && !s.ontslag ? `<span class="jk-jaar"> · je ${nr}e jaar als wethouder</span>` : '';
     const bouwen = fase === 'bouwen' && !s.over;
     $('jaarkaart').innerHTML = `<button class="jk-knop" id="jk-open" title="Lees de gebeurtenis"><span class="icoon">${ICOON[g.id] || '🏛️'}</span><span class="jk-regel"><b>${esc(g.titel)}</b>${keuze}</span><span class="jk-info">ⓘ</span></button>
-      ${s.ontslag && !s.over ? '<span class="jk-ontslag">na je ontslag</span><button class="knop licht jk-stop" id="jk-stop"><span class="lang">Stop en bekijk rapport</span><span class="kort">Stop</span></button>' : ''}
+      ${s.ontslag && !s.over ? '<span class="jk-ontslag">na je ontslag</span><button class="knop licht jk-stop" id="jk-stop"><span class="lang">Bekijk rapport</span><span class="kort">Rapport</span></button>' : ''}
       ${bouwen ? '<button class="knop bouwknop" id="bouwknop">🏗️ Bouwen</button>' : ''}`;
     $('jk-open').addEventListener('click', openGebeurtenis);
     if ($('jk-stop')) $('jk-stop').addEventListener('click', stopDoorspelen);
@@ -2813,7 +2819,8 @@ const Vragen = (function () {
     $('bv-titel').textContent = `Bouwen in ${s.jaar}`;
     $('bv-meters').innerHTML = bvMeters();
     $('bv-tabs').innerHTML = TABS.map(([g, nm]) => `<button data-tab="${g}" class="${g === bv.tab ? 'aan' : ''}">${nm}</button>`).join('');
-    let lijst = bv.tab === 'net' ? voorrangHtml() : '';
+    let lijst = bv.tab === 'net' ? voorrangHtml() : bv.tab === 'opslag'
+      ? '<div class="bv-voorrang"><div><b>Batterij</b>: opslag voor één dag (overschot overdag → avond). <b>Waterstof</b>: opslag voor het seizoen (overschot in de zomer → windstille dagen). Beide laden alleen met een overschot.</div></div>' : '';
     const knopTekst = id => id === 'gasDicht' ? 'Sluit' : id === 'gasOmbouw' ? 'Bouw om' : ['zon', 'isolatie'].includes(id) ? 'Subsidie' : ['net', 'import', ...TOGGLE].includes(id) ? 'Regel' : 'Bouw';
     const rij = (o, sub) => {
       const c = E.kanKopen(s, o.id), n = (s.gekochtDitJaar || {})[o.id] || 0;
@@ -2822,8 +2829,9 @@ const Vragen = (function () {
       const klaar = TOGGLE.includes(o.id) && o.huidig(s) && !n ? 'al ingevoerd'
         : o.id === 'isolatie' && o.huidig(s) >= o.max(s) && !n ? 'alle rondes gedaan'
         : !c.ok && c.reden === 'Geen ruimte meer' ? 'geen ruimte meer'
-        : o.geblokkeerd && o.geblokkeerd(s) && !n ? 'niet meer mogelijk' : '';
-      const grijs = klaar === 'geen ruimte meer' || klaar === 'niet meer mogelijk';
+        : o.geblokkeerd && o.geblokkeerd(s) && !n ? (o.id === 'gas' ? 'niet meer mogelijk' : 'dit jaar niet mogelijk')
+        : !c.ok && /^Stikstofslot/.test(c.reden || '') && !n ? 'dit jaar niet mogelijk' : '';
+      const grijs = ['geen ruimte meer', 'niet meer mogelijk', 'dit jaar niet mogelijk'].includes(klaar);
       return `<div class="bv-rij${sub ? ' sub' : ''}${o.id === bv.id ? ' aan' : ''}">
         <button class="bv-optie${c.ok ? '' : ' uit'}" data-id="${o.id}">
           ${sub ? '' : `<span class="stip" style="background:${STIP[o.id] || '#999'}"></span>`}
@@ -3316,6 +3324,10 @@ const Vragen = (function () {
       c.beginPath(); c.moveTo(L, yn); c.lineTo(L + pw, yn); c.stroke(); c.setLineDash([]);
       c.fillStyle = '#b23a3a'; c.font = `600 ${groot ? 12 : 10}px system-ui, sans-serif`; c.textAlign = 'right'; c.textBaseline = 'bottom';
       c.fillText(groot ? `net ${f(netCap, 0)} MW` : 'net', L + pw - 3, yn - 2);
+    } else {
+      // het net ligt boven de schaal: klein label bovenin
+      c.fillStyle = '#b23a3a'; c.font = `600 ${groot ? 12 : 10}px system-ui, sans-serif`; c.textAlign = 'right'; c.textBaseline = 'top';
+      c.fillText(`net ${f(netCap, 0)} MW ↑`, L + pw - 3, T + 2);
     }
     if (groot) {
       // tank of batterij leeg
@@ -3587,9 +3599,10 @@ const Vragen = (function () {
     const nm = naam();
     const maxCat = Math.max(1, ...perCat.map(c => c.bedrag));
     $('einde').innerHTML = `<div class="paneel rapport">
+      <button class="sluit" id="einde-sluit" aria-label="Rapport sluiten" title="Sluiten: je kunt het rapport later weer openen"><svg viewBox="0 0 14 14" width="14" height="14" aria-hidden="true"><path d="M2 2 12 12M12 2 2 12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
       <div class="rapportkop">
         <div><h2>Eindrapport</h2><div class="klein">Wethouder Energie ${esc(nm.wethouder)} · ${esc(GEM())} · code ${esc(nm.code)}</div></div>
-        <div class="rapportknoppen"><button class="knop licht" id="printen">Print / pdf</button><button class="knop" id="opnieuw">Speel opnieuw</button>${magDoor ? '<button class="knop licht" id="rapport-door">Verder spelen</button>' : ''}<button class="sluit" id="einde-sluit" aria-label="Rapport sluiten" title="Sluiten: je kunt het rapport later weer openen"><svg viewBox="0 0 14 14" width="14" height="14" aria-hidden="true"><path d="M2 2 12 12M12 2 2 12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></div>
+        <div class="rapportknoppen"><button class="knop licht" id="printen">Print / pdf</button><button class="knop" id="opnieuw">Speel opnieuw</button>${magDoor ? '<button class="knop licht" id="rapport-door">Verder spelen</button>' : ''}</div>
       </div>
       <div class="einde-score">${s.reden === 'pensioen' ? `Met pensioen na ${n} jaar` : `${esc(GEM())} hield het ${n} jaar vol`} <span style="white-space:nowrap">(${E.START}–${s.jaar})</span>.</div>
       <div class="einde-oorzaak${s.reden === 'pensioen' ? ' goed' : ''}">${s.reden === 'pensioen' ? '' : '<b>Je wordt als wethouder naar huis gestuurd.</b> '}${esc(s.oorzaak)}${s.reden === 'pensioen' ? `<br>🎖️ ${esc(LINTJE)}` : ''}</div>
