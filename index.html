@@ -606,6 +606,10 @@ details.how.echt ul { margin: 2px 0 8px; padding-left: 20px; }
 .bv-alles { white-space: nowrap; cursor: pointer; color: var(--tekst, #1f2a2e); }
 .bv-alles input { vertical-align: -2px; margin: 0 3px 0 6px; }
 
+.bv-leeg { margin: 10px 0 4px; font-size: 15px; color: var(--zacht); }
+
+.info-i { color: var(--zacht); font-size: 14px; cursor: help; margin: 0 2px 0 -4px; }
+
 </style>
 </head>
 <body>
@@ -701,7 +705,7 @@ details.how.echt ul { margin: 2px 0 8px; padding-left: 20px; }
 <div id="opnieuwvraag" class="overlay" hidden>
   <div class="paneel" style="max-width:420px">
     <h2>Opnieuw beginnen?</h2>
-    <p>Je huidige spel gaat verloren. Je begint weer in 2026, met een nieuwe gemeente en een nieuwe wethouder.</p>
+    <p>Je huidige spel gaat verloren. Je gaat terug naar het beginscherm: daar kies je het niveau en begin je weer in 2026, met een nieuwe gemeente en een nieuwe wethouder.</p>
     <div class="startknoppen" style="justify-content:flex-start"><button class="knop" id="opnieuw-ja">Ja, opnieuw</button><button class="knop licht" id="opnieuw-nee">Nee, verder spelen</button></div>
   </div>
 </div>
@@ -2899,9 +2903,10 @@ const Vragen = (function () {
       const oud = snapshot.projecten.length;
       const nu = E.allesKlaar(s, (p, i) => i >= oud || !!bv.alles), begin = E.allesKlaar(snapshot, () => false);
       bvCache = { sleutel, nu, resNu: E.simuleer(nu, true), begin, resBegin: E.simuleer(begin, true), met: {} };
+      if (bv.alles && oud) bvCache.resTussen = E.simuleer(E.allesKlaar(s, (p, i) => i >= oud), true);
     }
     if (!bvCache.ditJaar) bvCache.ditJaar = E.simuleer(s, true);   // dit jaar zelf: alleen wat al klaar is of meteen werkt
-    if (!id) return { base: bvCache.begin, resBase: bvCache.resBegin, met: bvCache.nu, resMet: bvCache.resNu };
+    if (!id) return { base: bvCache.begin, resBase: bvCache.resBegin, met: bvCache.nu, resMet: bvCache.resNu, resTussen: bvCache.resTussen };
     if (!bvCache.met[id]) { const t2 = E.pasToe(E.kloon(bvCache.nu), id); bvCache.met[id] = { t: t2, res: E.simuleer(t2, true) }; }
     return { base: bvCache.nu, resBase: bvCache.resNu, met: bvCache.met[id].t, resMet: bvCache.met[id].res };
   }
@@ -2980,10 +2985,8 @@ const Vragen = (function () {
   // uitleg: bij een tekort kiest het spel zelf de goedkoopste, met de CO₂ meegerekend
   function voorrangHtml() {
     const v = E.voorrang(s), ct = x => f(x * 100, 1);   // M€ per GWh = € per kWh
-    const eerst = v.eerst === 'gas' ? 'je eigen gascentrale' : 'inkoop van buiten de gemeente';
-    return `<div class="bv-voorrang"><b>Tekort? Het spel kiest zelf de goedkoopste.</b>
-      <div>Gas: ${ct(v.gas)} ct per kWh · inkoop: ${ct(v.imp)} ct per kWh (brandstof of inkoop, plus de prijs van de CO₂).</div>
-      <div>Dit jaar gaat <b>${eerst}</b> voor. Gas wordt door de CO₂-prijs elk jaar duurder, inkoop juist goedkoper doordat de rest van Europa groener wordt.</div></div>`;
+    return `<div class="bv-voorrang"><div><b>Tekort?</b> Eerst leveren de batterij, waterstof en biomassa. Wat dan nog ontbreekt, komt van je gascentrale of van inkoop: het spel kiest de goedkoopste, met de CO₂-prijs meegerekend.</div>
+      <div>Nu: gas ${ct(v.gas)} ct per kWh, inkoop ${ct(v.imp)} ct per kWh, dus <b>${v.eerst === 'gas' ? 'gas' : 'inkoop'} gaat voor</b>. Gas wordt elk jaar duurder door de CO₂-prijs, inkoop goedkoper doordat Europa groener wordt.</div></div>`;
   }
   function jaarKosten(t, res) { const g = E.geldStroom(t, res); return g.brandstof + g.onderhoud + g.boete - g.opbrengst; }
   function effectTabel(base, resBase, met, resMet, kopNu, kopNa, id) {
@@ -3012,7 +3015,7 @@ const Vragen = (function () {
       const { base, resBase, met, resMet } = voorvertoning(null);
       const gekocht = Object.keys(s.gekochtDitJaar || {}).length > 0;
       return `<h3>${gekocht ? 'Wat je dit jaar bouwt' : 'Kies iets uit de lijst'}</h3>
-        <p class="bv-uitleg">${gekocht ? 'Bovenin zie je wat je dit jaar hebt toegevoegd (donker gestreept), alsof het al klaar is.' : 'Klik op een onderdeel om te zien wat het doet. Met de knop ernaast bouw je het meteen. Je hoeft niets te bouwen.'}</p>
+        <p class="bv-uitleg">${gekocht ? `Bovenin zie je wat je dit jaar hebt toegevoegd (donker gestreept), alsof het al klaar is.${bv.alles && snapshot.projecten.length ? ' Licht geruit: wat nog in aanbouw is.' : ''}` : 'Klik op een onderdeel om te zien wat het doet. Met de knop ernaast bouw je het meteen. Je hoeft niets te bouwen.'}</p>
         ${gekocht ? effectTabel(base, resBase, met, resMet, 'begin jaar', 'nu') : ''}`;
     }
     const o = E.OPTIE[id], c = E.kanKopen(s, id);
@@ -3024,7 +3027,10 @@ const Vragen = (function () {
       Math.abs(ond) > 0.005 ? ['🔧', `Onderhoud ${ond > 0 ? '+' : '−'}€\u00a0${f(Math.abs(ond), 2)}\u00a0mln per jaar`] : null,
       ['📦', esc(standTekst(o))],
     ].filter(Boolean);
-    const extra = ['waterstof', 'elektrolyse', 'h2centrale', 'gasOmbouw'].includes(id) ? h2Info(met, resBase, resMet) : '';
+    const opslagUitleg = '<div class="bv-voorrang"><div><b>Batterij</b>: opslag voor één dag (overschot overdag → avond). <b>Waterstof</b>: opslag voor het seizoen. Overschot in de zomer → winter: eerst de windstille dagen, wat overblijft gaat naar de gewone winterdagen. Beide laden alleen met een overschot.</div></div>';
+    const extra = (['waterstof', 'elektrolyse', 'h2centrale', 'gasOmbouw'].includes(id) ? h2Info(met, resBase, resMet) : '')
+      + (['import', 'gas'].includes(id) ? voorrangHtml() : '')
+      + (['batVerm', 'batCap', 'waterstof', 'gasOmbouw'].includes(id) ? opslagUitleg : '');
     return `<h3><span class="stip" style="background:${STIP[id] || '#999'}"></span>${esc(o.naam)}</h3>
       <p class="bv-uitleg">${begrippen(o.uitleg)}</p>
       <div class="bv-feiten">${feiten.map(([i, x]) => `<span>${i} ${x}</span>`).join('')}</div>
@@ -3055,8 +3061,7 @@ const Vragen = (function () {
     $('bv-meters').innerHTML = bvMeters();
     ditJaarWaarschuwing();
     $('bv-tabs').innerHTML = TABS.map(([g, nm]) => `<button data-tab="${g}" class="${g === bv.tab ? 'aan' : ''}">${nm}</button>`).join('');
-    let lijst = bv.tab === 'net' ? voorrangHtml() : bv.tab === 'opslag'
-      ? '<div class="bv-voorrang"><div><b>Batterij</b>: opslag voor één dag (overschot overdag → avond). <b>Waterstof</b>: opslag voor het seizoen (overschot in de zomer → windstille dagen). Beide laden alleen met een overschot.</div></div>' : '';
+    let lijst = '';
     const knopTekst = id => id === 'gasDicht' ? 'Sluit' : id === 'gasOmbouw' ? 'Bouw om' : ['zon', 'isolatie'].includes(id) ? 'Subsidie' : ['net', 'import', 'slimApp', 'vraagSturen', ...TOGGLE].includes(id) ? 'Regel' : 'Bouw';
     const rij = (o, sub) => {
       const c = E.kanKopen(s, o.id), n = (s.gekochtDitJaar || {})[o.id] || 0;
@@ -3088,6 +3093,7 @@ const Vragen = (function () {
     }
     // wat er in dit tabblad later bij komt
     const later = tabIds(bv.tab).map(id => E.OPTIE[id]).filter(o => o && !o.verborgen && o.vanaf && s.jaar < o.vanaf).sort((a, b) => a.vanaf - b.vanaf);
+    if (!tabIds(bv.tab).some(beschikbaar)) lijst += '<p class="bv-leeg">Hier kun je dit jaar nog niets doen. Kom later terug!</p>';
     if (later.length) lijst += `<p class="bv-later">Later: ${later.map(o => `${esc(o.naam.replace('Subsidie voor zonnepanelen op daken', 'Zonnepanelen op daken'))} (${o.vanaf})`).join(' · ')}</p>`;
     const box = $('bv-opties'), top = box.scrollTop;
     box.innerHTML = lijst; box.scrollTop = top;
@@ -3100,15 +3106,14 @@ const Vragen = (function () {
     const lang = snapshot.projecten;
     const langNm = { kern: 'kerncentrale', windZee: 'wind op zee', net: 'netverzwaring', bio: 'biomassacentrale', gasOmbouw: 'ombouw naar waterstof' };
     const langTxt = lang.length ? `Nog in aanbouw: ${[...new Set(lang.map(p => `${langNm[p.id] || E.OPTIE[p.id].naam.toLowerCase()} (${s.jaar + p.klaarIn})`))].join(', ')}.` : '';
-    $('bv-uitlegregel').innerHTML = 'Grafieken: dit jaar, met wat je nu bouwt alsof het klaar is, bij normaal weer. <span class="bv-streep"></span> = ' + (bv.id ? 'wat deze keuze toevoegt.' : 'verschil met nu.')
-      + (lang.length ? ` ${esc(langTxt)} <label class="bv-alles"><input type="checkbox" id="bv-alles"${bv.alles ? ' checked' : ''}> ook in de grafiek</label>` : '');
+    $('bv-uitlegregel').innerHTML = lang.length ? `${esc(langTxt)} <label class="bv-alles"><input type="checkbox" id="bv-alles"${bv.alles ? ' checked' : ''}> ook in de grafiek</label>` : '';
     if ($('bv-alles')) $('bv-alles').onchange = e => { bv.alles = e.target.checked; renderBouwvenster(); };
     tekenBvDagen();
   }
   function tekenBvDagen() {
     requestAnimationFrame(() => {
       if (!bv.open) return;
-      const { resBase, resMet, met } = voorvertoning(bv.id);
+      const { resBase, resMet, met, resTussen } = voorvertoning(bv.id);
       const ymax0 = schaal([resBase, resMet], met.cap.net), stap = tikStap(ymax0), ymax = Math.ceil(ymax0 / stap) * stap;
       for (const d of E.DAGEN) {
         const a = krapste(resBase.dagen[d.id]), b = krapste(resMet.dagen[d.id]);
@@ -3117,8 +3122,9 @@ const Vragen = (function () {
         $('bv-ds-' + d.id).innerHTML = Math.abs(a.r - b.r) < 0.05 ? `Reserve <b class="${resKl(b.r)}">${resTxt(b.r)}</b>`
           : `Reserve <span class="${resKl(a.r)}">${resTxt(a.r)}</span> → <b class="${resKl(b.r)}">${resTxt(b.r)}</b>`;
         const cv = $('bv-cv-' + d.id);
-        const g = teken(cv, resMet.dagen[d.id], ymax, stap, { basis: resBase.dagen[d.id], net: met.cap.net });
-        if (g) geoKlein['bv-cv-' + d.id] = { g, dag: resMet.dagen[d.id] };
+        const tussen = resTussen ? resTussen.dagen[d.id] : null;
+        const g = teken(cv, resMet.dagen[d.id], ymax, stap, { basis: resBase.dagen[d.id], tussen, net: met.cap.net });
+        if (g) geoKlein['bv-cv-' + d.id] = { g, dag: resMet.dagen[d.id], basis: resBase.dagen[d.id], tussen, keuze: !!bv.id };
       }
     });
   }
@@ -3213,7 +3219,7 @@ const Vragen = (function () {
       const bouw = {};
       for (const p of s.projecten) { if (p.id === 'waterstof' && p.veld === 'h2centrale') continue; const k = (p.id === 'gasOmbouw' ? 'h2centrale' : p.id === 'waterstof' ? 'waterstof' : p.veld) + '|' + (s.jaar + p.klaarIn); bouw[k] = (bouw[k] || 0) + p.mw; }
       const lijst = Object.entries(bouw).map(([k, mw]) => { const [veld, jr] = k.split('|'); return `${(NAAM[veld] || [veld])[0]} +${f(mw, 0)} (${jr})`; });
-      kop = `<b>Verwachting voor ${s.jaar}</b><span class="klein">bij normaal weer${lijst.length ? ` · nog in aanbouw: ${esc(lijst.slice(0, 3).join(', '))}${lijst.length > 3 ? ', …' : ''}` : ''}</span>`;
+      kop = `<b>Verwachting voor ${s.jaar}</b><span class="info-i" data-tip="Bij normaal weer. Het echte weer kan iets mee- of tegenvallen.">ⓘ</span><span class="klein">${lijst.length ? `nog in aanbouw: ${esc(lijst.slice(0, 3).join(', '))}${lijst.length > 3 ? ', …' : ''}` : ''}</span>`;
     }
     $('dagenkop').innerHTML = kop;
     if (kaart) { startKaartLus(); return; }
@@ -3428,9 +3434,9 @@ const Vragen = (function () {
     for (const l of lagen) if (l.v > 1e-6 && v >= l.y0 && v < l.y0 + l.v) {
       if (l.k.startsWith('flex:')) { const b = l.k.slice(5); return { naam: `Vraag verschoven: ${FLEXNM[b]}, eerder gebruikt`, w: l.v, k: b }; }
       if (l.k === 'flex' && dag) { const b = flexBron(dag); return { naam: flexNaam(b), w: l.v, k: b.k }; }
-      return { naam: LAAGNAAM[l.k], w: l.v, k: l.k };
+      return { naam: LAAGNAAM[l.k], w: l.v, k: l.k, sleutel: l.k };
     }
-    for (const l of over) if (l.v > 1e-6 && v >= l.y0 && v < l.y0 + l.v) return { naam: `Overschot ${LAAGNAAM[l.k].toLowerCase()} (opslaan, verkopen of afschakelen)`, w: l.v, k: l.k };
+    for (const l of over) if (l.v > 1e-6 && v >= l.y0 && v < l.y0 + l.v) return { naam: `Overschot ${LAAGNAAM[l.k].toLowerCase()} (opslaan, verkopen of afschakelen)`, w: l.v, k: l.k, sleutel: 'o' + l.k };
     for (const l of res) if (l.v > 1e-6 && v >= l.y0 && v < l.y0 + l.v) return { naam: `Reserve ${LAAGNAAM[l.k].toLowerCase()} (had gekund, niet nodig)`, w: l.v, k: l.k };
     return null;
   }
@@ -3448,7 +3454,15 @@ const Vragen = (function () {
     const l = laagOnder(u, v, g.ymax, x0.dag);
     if (!l) { tip.hidden = true; return; }
     const kleur = l.k ? KLEUR[l.k] : KLEUR.vraag;
-    tip.innerHTML = `<i style="background:${kleur}"></i>${h}u · <b>${esc(l.naam)}</b>: ${f(l.w)} MW`;
+    let extra = '';
+    if (x0.basis && l.sleutel) {
+      const vb = laagWaarden(x0.basis.uren[h], x0.basis)[l.sleutel] || 0;
+      const vt = x0.tussen ? (laagWaarden(x0.tussen.uren[h], x0.tussen)[l.sleutel] || 0) : l.w;
+      const dN = Math.max(0, Math.min(l.w, vt) - vb), dA = Math.max(0, l.w - Math.max(vt, vb));
+      if (dN >= 0.1) extra += `<br>+${f(dN)} MW door ${x0.keuze ? 'deze keuze' : 'wat je dit jaar bouwt'} (gestreept)`;
+      if (dA >= 0.1) extra += `<br>+${f(dA)} MW door wat nog in aanbouw is (geruit)`;
+    }
+    tip.innerHTML = `<i style="background:${kleur}"></i>${h}u · <b>${esc(l.naam)}</b>: ${f(l.w)} MW${extra}`;
     tip.hidden = false;
     tip.style.left = Math.min(window.innerWidth - tip.offsetWidth - 8, e.clientX + 14) + 'px';
     tip.style.top = (e.clientY - 34) + 'px';
@@ -3546,17 +3560,24 @@ const Vragen = (function () {
       c.globalAlpha = 1;
       // wat deze keuze toevoegt: omlijnd en gestreept
       if (o.basis) {
-        const b = lagenVan(o.basis.uren[u.h], flexBron(o.basis));
-        const vb = {};
-        for (const l of b.lagen.concat(b.over)) vb[(l.over ? 'o' : '') + l.k] = l.v;
-        c.strokeStyle = '#0d4f4f'; c.lineWidth = 1.5;
+        const vb = laagWaarden(o.basis.uren[u.h], o.basis), vt = o.tussen ? laagWaarden(o.tussen.uren[u.h], o.tussen) : null;
+        const klein = x => x < 0.05 * ymax / 20 || x < 0.1;
         for (const l of lagen.concat(over)) {
           if (l.k === 'tekort' || l.k === 'cong') continue;
-          const d = l.v - (vb[(l.over ? 'o' : '') + l.k] || 0);
-          if (d < 0.05 * ymax / 20 || d < 0.1) continue;
+          const key = (l.over ? 'o' : '') + l.k;
+          const d = l.v - (vb[key] || 0);
+          if (klein(d)) continue;
+          // onderste deel: wat je dit jaar bouwt; bovenste deel: wat al in aanbouw was (alleen met het vinkje aan)
+          const dN = vt ? Math.max(0, Math.min(d, (vt[key] || 0) - (vb[key] || 0))) : d, dA = d - dN;
           const y1 = l.y0 + l.v - d;
-          c.fillStyle = markPatroon(c); blok(u.h, y1, d);
-          c.strokeRect(X(u.h) + 1, Y(y1 + d) + 0.5, bw - 2, Y(y1) - Y(y1 + d) - 1);
+          if (!klein(dN)) {
+            c.fillStyle = markPatroon(c); blok(u.h, y1, dN);
+            c.strokeStyle = '#0d4f4f'; c.lineWidth = 1.5; c.strokeRect(X(u.h) + 1, Y(y1 + dN) + 0.5, bw - 2, Y(y1) - Y(y1 + dN) - 1);
+          }
+          if (!klein(dA)) {
+            c.fillStyle = aanbouwPatroon(c); blok(u.h, y1 + dN, dA);
+            c.strokeStyle = 'rgba(13,79,79,.45)'; c.lineWidth = 1; c.strokeRect(X(u.h) + 1, Y(y1 + d) + 0.5, bw - 2, Y(y1 + dN) - Y(y1 + d) - 1);
+          }
         }
       }
     }
@@ -3610,6 +3631,22 @@ const Vragen = (function () {
       markCache = p;
     }
     return c.createPattern(markCache, 'repeat');
+  }
+  let aanbouwCache = null;
+  function aanbouwPatroon(c) {   // licht kruisraster: nog in aanbouw
+    if (!aanbouwCache) {
+      const p = document.createElement('canvas'); p.width = 7; p.height = 7;
+      const q = p.getContext('2d'); q.strokeStyle = 'rgba(13,79,79,.45)'; q.lineWidth = 1;
+      q.beginPath(); q.moveTo(0, 7); q.lineTo(7, 0); q.moveTo(0, 0); q.lineTo(7, 7); q.stroke();
+      aanbouwCache = p;
+    }
+    return c.createPattern(aanbouwCache, 'repeat');
+  }
+  // waarde van elke laag in een uur (sleutel: 'wind', of 'owind' voor overschot)
+  function laagWaarden(u, dag) {
+    const b = lagenVan(u, flexBron(dag)), w = {};
+    for (const l of b.lagen.concat(b.over)) w[(l.over ? 'o' : '') + l.k] = (w[(l.over ? 'o' : '') + l.k] || 0) + l.v;
+    return w;
   }
   let congCache = null;
   function congPatroon(c) {
@@ -3887,7 +3924,7 @@ const Vragen = (function () {
       <p class="klein">Beste resultaat in deze browser: ${best()} jaar.</p>
     </div>`;
     $('einde').hidden = false; $('jaaroverlay').hidden = true;
-    $('opnieuw').addEventListener('click', () => { try { localStorage.removeItem(OPSLAG); } catch (e) { } nieuweSpeler(); nieuwSpel(); });
+    $('opnieuw').addEventListener('click', () => { try { localStorage.removeItem(OPSLAG); } catch (e) { } nieuweSpeler(); $('tipklein').hidden = true; toonStart(); });   // terug naar het beginscherm: daar kies je het niveau
     $('printen').addEventListener('click', () => { try { window.print(); } catch (e) { } });
     $('einde-sluit').addEventListener('click', () => { $('einde').hidden = true; rapportDicht = true; render(); });
     if ($('rapport-door')) $('rapport-door').addEventListener('click', verderVanuitRapport);
@@ -4010,7 +4047,7 @@ const Vragen = (function () {
     $('uitlegknop').addEventListener('click', toonUitleg);
     $('opnieuwknop').addEventListener('click', () => { $('opnieuwvraag').hidden = false; });
     $('opnieuw-nee').addEventListener('click', () => { $('opnieuwvraag').hidden = true; });
-    $('opnieuw-ja').addEventListener('click', () => { $('opnieuwvraag').hidden = true; try { localStorage.removeItem(OPSLAG); } catch (e) { } sluitGroot(); bv.open = false; $('bouwvenster').hidden = true; nieuweSpeler(); nieuwSpel(); });
+    $('opnieuw-ja').addEventListener('click', () => { $('opnieuwvraag').hidden = true; try { localStorage.removeItem(OPSLAG); } catch (e) { } sluitGroot(); bv.open = false; $('bouwvenster').hidden = true; nieuweSpeler(); toonStart(); });
     // bouwvenster: alles via één luisteraar
     $('bouwvenster').addEventListener('click', e => {
       if (e.target.id === 'bouwvenster') { sluitBouw(); return; }
