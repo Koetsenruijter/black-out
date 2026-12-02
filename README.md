@@ -39,12 +39,6 @@ Nummers volgens het concept; ze kunnen nog veranderen.
 - Elke speler krijgt een eigen weer- en gebeurtenissenreeks (seed), een eigen gemeentenaam en een wethouder (evenveel vrouwen als mannen).
 - De balans is getest met bots die verschillende strategieën over veel seeds spelen.
 
-## Publiceren op GitHub Pages
-
-1. Zet `index.html` in de root van de repository (de naam moet precies `index.html` zijn).
-2. Zet GitHub Pages aan via *Settings → Pages* (branch `main`, map `/`).
-3. Na een update: hard vernieuwen in de browser (Ctrl+F5 of Cmd+Shift+R).
-
 ## Maker
 
 Gijs Koetsenruijter, natuurkundedocent. Gemaakt met hulp van Claude.
