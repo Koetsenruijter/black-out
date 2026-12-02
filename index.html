@@ -568,6 +568,15 @@ details.how.echt ul { margin: 2px 0 8px; padding-left: 20px; }
 .einde-door { background: #f4f1ea; border-radius: 8px; padding: 8px 12px; }
 .jk-ontslag { flex: none; font-size: 12.5px; color: #8a4b12; background: #fbe9d7; border-radius: 999px; padding: 3px 10px; white-space: nowrap; }
 .jk-stop { flex: none; font-size: 13px; padding: 6px 12px; }
+.jk-stop .kort { display: none; }
+@media (max-width: 900px), (max-height: 520px) {
+  #jaarkaart { flex-wrap: wrap; row-gap: 6px; }
+  #jaarkaart .jk-knop { flex: 1 1 55%; }
+  .jk-ontslag { order: 3; }
+  .jk-stop { order: 4; padding: 4px 12px; }
+  .jk-stop .lang { display: none; }
+  .jk-stop .kort { display: inline; }
+}
 
 </style>
 </head>
@@ -870,6 +879,11 @@ const Engine = (function () {
       id: 'mest', groep: 'Opwekken', naam: 'Mestvergister bij boeren', stap: 1, eenheid: 'vergister',
       uitleg: 'Levert geen extra vermogen. Boeren maken groen gas uit mest; dat vervangt aardgas in je gascentrale. Elke vergister maakt 5 GWh van de energie uit je gascentrale CO₂-vrij (−2 kton CO₂ per jaar), maar alleen als je gascentrale zoveel draait.',
       kosten: s => 5 * (s.prijs.mest || 1), bouwtijd: 1, max: () => 4, huidig: s => s.cap.mest, veld: 'mest', vanaf: 2028,
+      // niet meer vergisters dan je gascentrale aan gas verbruikt: daarboven levert het niets op
+      speciaal: s => {
+        const n = s.cap.mest + inAanbouw(s, 'mest'), gwh = gasVerbruik(s) / 1000;
+        return n * 5 >= gwh ? `Je gascentrale maakt maar ${gwh < 10 ? gwh.toFixed(1).replace('.', ',') : Math.round(gwh)} GWh per jaar. ${n ? 'Je vergisters vervangen dat al helemaal' : 'Dat is te weinig voor een vergister'}: een extra vergister levert geen CO₂-winst op.` : '';
+      },
     },
     {
       id: 'bio', groep: 'Opwekken', naam: 'Biomassacentrale (houtpellets)', stap: 10, eenheid: 'MW',
@@ -1226,6 +1240,13 @@ const Engine = (function () {
   function gasVrij(s) { return s.cap.gas - s.projecten.filter(p => p.vanGas).reduce((a, p) => a + p.mw, 0); }
   function inAanbouw(s, veld) { return s.projecten.filter(p => p.veld === veld).reduce((a, p) => a + p.mw, 0); }
 
+  // hoeveel MWh de gascentrale dit jaar naar verwachting maakt (onthouden, want kanKopen wordt vaak aangeroepen)
+  let gasMemo = { k: null, v: 0 };
+  function gasVerbruik(s) {
+    const k = [s.seed, s.jaar, s.hh, s.isolatie, JSON.stringify(s.cap), (s.projecten || []).length].join('|');
+    if (gasMemo.k !== k) gasMemo = { k, v: simuleer(s, true).gasMWh };
+    return gasMemo.v;
+  }
   function kanKopen(s, id) {
     const o = OPTIE[id];
     if (s.over) return { ok: false, reden: '' };
@@ -2528,7 +2549,7 @@ const Vragen = (function () {
     const nr = s.jaar - E.START + 1, keuze = nr > 1 && !s.ontslag ? `<span class="jk-jaar"> · je ${nr}e jaar als wethouder</span>` : '';
     const bouwen = fase === 'bouwen' && !s.over;
     $('jaarkaart').innerHTML = `<button class="jk-knop" id="jk-open" title="Lees de gebeurtenis"><span class="icoon">${ICOON[g.id] || '🏛️'}</span><span class="jk-regel"><b>${esc(g.titel)}</b>${keuze}</span><span class="jk-info">ⓘ</span></button>
-      ${s.ontslag && !s.over ? '<span class="jk-ontslag">na je ontslag</span><button class="knop licht jk-stop" id="jk-stop">Stop en bekijk rapport</button>' : ''}
+      ${s.ontslag && !s.over ? '<span class="jk-ontslag">na je ontslag</span><button class="knop licht jk-stop" id="jk-stop"><span class="lang">Stop en bekijk rapport</span><span class="kort">Stop</span></button>' : ''}
       ${bouwen ? '<button class="knop bouwknop" id="bouwknop">🏗️ Bouwen</button>' : ''}`;
     $('jk-open').addEventListener('click', openGebeurtenis);
     if ($('jk-stop')) $('jk-stop').addEventListener('click', stopDoorspelen);
@@ -3546,12 +3567,18 @@ const Vragen = (function () {
       const echt = s, staat = s.ontslag.staat;
       const extra = `Daarna speelde je nog door tot ${echt.jaar} (${echt.jaar - echt.ontslag.jaar} jaar, ${echt.blackouts - echt.ontslag.blackouts} black-out${echt.blackouts - echt.ontslag.blackouts === 1 ? '' : 's'}). Dat telt niet mee voor je score.`;
       s = staat;
-      try { toonEindeVan(extra); } finally { s = echt; }
+      try { toonEindeVan(extra, echt.reden !== 'pensioen'); } finally { s = echt; }
       return;
     }
-    toonEindeVan('');
+    toonEindeVan('', s.reden !== 'pensioen');
   }
-  function toonEindeVan(extra) {
+  // verder spelen vanuit het rapport: na game over (doorspelen) of na 'stop' tijdens doorspelen (hervatten)
+  function verderVanuitRapport() {
+    $('einde').hidden = true; rapportDicht = false;
+    if (s.ontslag && s.reden === 'gestopt') { s.over = false; s.reden = null; fase = 'bouwen'; opslaan(); render(); }
+    else doorspelen();
+  }
+  function toonEindeVan(extra, magDoor) {
     const staat = s;
     const n = E.score(s);
     zetBest(n);
@@ -3562,7 +3589,7 @@ const Vragen = (function () {
     $('einde').innerHTML = `<div class="paneel rapport">
       <div class="rapportkop">
         <div><h2>Eindrapport</h2><div class="klein">Wethouder Energie ${esc(nm.wethouder)} · ${esc(GEM())} · code ${esc(nm.code)}</div></div>
-        <div class="rapportknoppen"><button class="knop licht" id="printen">Print / pdf</button><button class="knop" id="opnieuw">Speel opnieuw</button><button class="sluit" id="einde-sluit" aria-label="Rapport sluiten" title="Sluiten: je kunt het rapport later weer openen"><svg viewBox="0 0 14 14" width="14" height="14" aria-hidden="true"><path d="M2 2 12 12M12 2 2 12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></div>
+        <div class="rapportknoppen"><button class="knop licht" id="printen">Print / pdf</button><button class="knop" id="opnieuw">Speel opnieuw</button>${magDoor ? '<button class="knop licht" id="rapport-door">Verder spelen</button>' : ''}<button class="sluit" id="einde-sluit" aria-label="Rapport sluiten" title="Sluiten: je kunt het rapport later weer openen"><svg viewBox="0 0 14 14" width="14" height="14" aria-hidden="true"><path d="M2 2 12 12M12 2 2 12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></div>
       </div>
       <div class="einde-score">${s.reden === 'pensioen' ? `Met pensioen na ${n} jaar` : `${esc(GEM())} hield het ${n} jaar vol`} <span style="white-space:nowrap">(${E.START}–${s.jaar})</span>.</div>
       <div class="einde-oorzaak${s.reden === 'pensioen' ? ' goed' : ''}">${s.reden === 'pensioen' ? '' : '<b>Je wordt als wethouder naar huis gestuurd.</b> '}${esc(s.oorzaak)}${s.reden === 'pensioen' ? `<br>🎖️ ${esc(LINTJE)}` : ''}</div>
@@ -3598,6 +3625,7 @@ const Vragen = (function () {
     $('opnieuw').addEventListener('click', () => { try { localStorage.removeItem(OPSLAG); } catch (e) { } nieuweSpeler(); nieuwSpel(); });
     $('printen').addEventListener('click', () => { try { window.print(); } catch (e) { } });
     $('einde-sluit').addEventListener('click', () => { $('einde').hidden = true; rapportDicht = true; render(); });
+    if ($('rapport-door')) $('rapport-door').addEventListener('click', verderVanuitRapport);
     requestAnimationFrame(() => { const echt = s; s = staat; try { tekenRapport(gs); } finally { s = echt; } });
   }
 
@@ -3613,7 +3641,8 @@ const Vragen = (function () {
     for (let v = 0; v <= ymax + 1e-9; v += stap) { c.beginPath(); c.moveTo(L, Y(v)); c.lineTo(L + pw, Y(v)); c.stroke(); c.fillText(f(v, 0), L - 5, Y(v)); }
     c.textAlign = 'center'; c.textBaseline = 'top';
     const elke = Math.max(1, Math.ceil(jaren.length / 10));
-    jaren.forEach((j, i) => { if (i % elke === 0 || i === jaren.length - 1) c.fillText(j, X(i), T + ph + 5); });
+    // laatste jaar altijd; het label ervoor alleen als het er niet tegenaan botst
+    jaren.forEach((j, i) => { const last = jaren.length - 1; if ((i % elke === 0 && (last - i >= Math.max(1, elke * .6) || i === last)) || i === last) c.fillText(j, X(i), T + ph + 5); });
     c.save(); c.translate(11, T + ph / 2); c.rotate(-Math.PI / 2); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(eenheid, 0, 0); c.restore();
     return { c, X, Y, T, ph, L, pw };
   }
@@ -3623,7 +3652,7 @@ const Vragen = (function () {
     const jaren = gs.map(g => g.jaar);
     // opgesteld vermogen (gestapeld) en piekvraag
     const lagen = [
-      ['kern', 'kern', g => g.cap.kern], ['wind', 'wind (land en zee)', g => g.cap.wind + g.cap.windZee], ['zon', 'zon (MWp)', g => g.cap.zon + g.cap.zonWater + (g.cap.zonPark || 0)],
+      ['kern', 'kern', g => g.cap.kern], ['wind', 'wind', g => g.cap.wind + g.cap.windZee], ['zon', 'zon', g => g.cap.zon + g.cap.zonWater + (g.cap.zonPark || 0)],
       ['bat', 'batterij', g => g.cap.batVerm], ['h2', 'waterstof', g => g.cap.h2centrale || 0], ['bio', 'biomassa', g => g.cap.bio || 0], ['imp', 'inkoop van buiten', g => g.cap.import || 0], ['gas', 'gas', g => g.cap.gas],
     ];
     const vraagK = g => g.krapVraag !== undefined ? g.krapVraag : g.piek;
