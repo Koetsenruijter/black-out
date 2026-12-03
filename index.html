@@ -1027,7 +1027,7 @@ const Engine = (function () {
     },
     {
       id: 'vraagSturen', groep: 'Gebruik', naam: 'Vraag sturen', stap: 1, eenheid: 'ronde',
-      uitleg: 'Nieuwe woningen krijgen een kleinere aansluiting, en huishoudens en bedrijven schuiven gebruik naar een ander uur als het krap is (met korting). Dat verlaagt de piek. Elke ronde bereikt 25 % meer huishoudens en bedrijven (4 rondes).',
+      uitleg: 'Nieuwe woningen krijgen een kleinere aansluiting, en huishoudens en bedrijven schuiven gebruik naar een ander uur als het krap is (met korting), bijvoorbeeld naar de nacht. Dat verlaagt de piek. Elke ronde bereikt 25 % meer huishoudens en bedrijven (4 rondes).',
       kosten: s => 1.8 * s.hh / HH0, bouwtijd: 0, max: () => 4, huidig: s => Math.round((s.vraagAandeel || 0) * 4), veld: 'vraagSturen', vanaf: 2034,
     },
     {
@@ -1561,7 +1561,7 @@ const Engine = (function () {
           exp = Math.min(over, c.net); weg = over - exp;
         } else {
           let tek = Dg - aanbod;
-          const fl = Math.min(tek, flexP - fl0, fsoc); fsoc -= fl; tek -= fl; flex = fl0 + fl;
+          flex = fl0;   // vraag sturen bewaren we voor een echt tekort (zie hieronder)
           batDoelNieuw += Math.min(tek, batP);
           ontlaad = Math.min(tek, batP, Math.max(0, soc - socRes)); soc -= ontlaad; tek -= ontlaad;   // gewone lading (uit overschot)
           h2uit = Math.min(tek, c.h2centrale, Math.max(0, h2over - h2NoodOver)); h2over -= h2uit; tek -= h2uit;   // waterstof boven de noodreserve: vervangt gas
@@ -1575,6 +1575,8 @@ const Engine = (function () {
           const nood = Math.min(tek, c.h2centrale - h2uit, h2NoodOver); h2NoodOver -= nood; h2over -= nood; h2uit += nood; tek -= nood;
           const piek = Math.min(tek, batP - ontlaad, socRes); socRes -= piek; soc -= piek; ontlaad += piek; tek -= piek;
           if (ronde === 0) piekNodig += Math.min(tek, batP - ontlaad);
+          // vraag sturen: pas als alles is ingezet, schuift verbruik naar een ander uur
+          const fl = Math.min(tek, flexP - fl0, fsoc); fsoc -= fl; tek -= fl; flex = fl0 + fl;
           tekort = tek;
         }
         // bijladen voor de piek: met vrij gas of vrije inkoop, als de batterij dit uur niet levert
@@ -1590,6 +1592,19 @@ const Engine = (function () {
               if (k === 'gas') gas += y; else imp += y;
               laad += y; laadPiek += y; soc += y * P.batRendement; socRes += y * P.batRendement; x -= y;
             }
+          }
+        }
+        // vraag sturen: in de daluren 's nachts (23–6 u) wordt verschoven verbruik ingehaald, met wat er dan nog vrij is
+        // (eerst stroom die anders verkocht zou worden, dan vrij gas of vrije inkoop). Zo is de 'voorraad' weer aangevuld voor de avondpiek.
+        if (flexP > 0 && flex <= 1e-9 && fsoc < flexC && (h >= 23 || h < 6)) {
+          let x = Math.min(flexP + flex, flexC - fsoc, Math.max(0, c.net - Dg - laad));
+          const impCapF = c.import * (dagId === 'windstil' ? nv(s).importWindstil : 1);
+          const gasEerstF = dagId === 'windstil' || voorrang(s).eerst === 'gas';
+          const bronnenF = [['exp', exp]].concat(gasEerstF ? [['gas', gasCap - gas], ['imp', impCapF - imp]] : [['imp', impCapF - imp], ['gas', gasCap - gas]]);
+          for (const [k, vrij] of bronnenF) {
+            const y = Math.max(0, Math.min(x, vrij)); if (y <= 0) continue;
+            if (k === 'exp') exp -= y; else if (k === 'gas') gas += y; else imp += y;
+            fsoc += y; flex -= y; x -= y;
           }
         }
         tekort += congestie;
@@ -1708,7 +1723,7 @@ const Engine = (function () {
   function onderhoud(s) {
     const c = s.cap;
     return 0.01 * (c.zon + c.zonWater + (c.zonPark || 0)) + 0.03 * (c.wind + c.windZee) + 0.02 * c.gas
-      + 0.004 * c.batCap + 0.01 * c.batVerm + 0.01 * c.net + 0.02 * (c.elektrolyse + c.h2centrale) + 0.02 * c.import + 0.1 * (c.mest || 0) + 0.03 * (c.bio || 0) + 0.0001 * (c.warmtenet || 0);
+      + 0.004 * c.batCap + 0.01 * c.batVerm + 0.01 * c.net + 0.02 * (c.elektrolyse + c.h2centrale) + 0.05 * c.import + 0.1 * (c.mest || 0) + 0.03 * (c.bio || 0) + 0.0001 * (c.warmtenet || 0);
   }
 
   function oorzaakZin(s, res) {
@@ -2194,6 +2209,7 @@ const Kaart = (function () {
     // ondergrond van de bebouwing
     ctx.fillStyle = C('#ECEBE2');
     for (let i = 0; i < b.vakken; i++) { const v = ind.volgorde[i]; ctx.fillRect(v.x * T - .5, v.y * T - .5, T + 1, T + 1); }
+    { const k = ind.plekken.kerk; ctx.fillRect(k.x * T - .5, k.y * T - .5, T + 1, T + 1); }   // ook onder het kerkplein
     ctx.fillStyle = C('#85B7EB'); ctx.strokeStyle = C('#B5D4F4'); ctx.lineWidth = 2;
     ctx.beginPath(); ind.oever.forEach(([x, y], i) => i ? ctx.lineTo(x * T, y * T) : ctx.moveTo(x * T, y * T)); ctx.closePath(); ctx.fill(); ctx.stroke();
     const nW = Math.round(b.zonWater * ind.meer.length);
@@ -2270,6 +2286,10 @@ const Kaart = (function () {
       if (isB(v.x + 1, v.y)) { ctx.beginPath(); ctx.moveTo((v.x + 1) * T, v.y * T); ctx.lineTo((v.x + 1) * T, (v.y + 1) * T); ctx.stroke(); }
       if (isB(v.x, v.y + 1)) { ctx.beginPath(); ctx.moveTo(v.x * T, (v.y + 1) * T); ctx.lineTo((v.x + 1) * T, (v.y + 1) * T); ctx.stroke(); }
     }
+    // rond het kerkplein lopen de straatjes gewoon door
+    { const k = ind.plekken.kerk;
+      for (const [dx, dy, x0, y0, x1, y1] of [[-1, 0, 0, 0, 0, 1], [1, 0, 1, 0, 1, 1], [0, -1, 0, 0, 1, 0], [0, 1, 0, 1, 1, 1]])
+        if (isB(k.x + dx, k.y + dy)) { ctx.beginPath(); ctx.moveTo((k.x + x0) * T, (k.y + y0) * T); ctx.lineTo((k.x + x1) * T, (k.y + y1) * T); ctx.stroke(); } }
     // hoogspanning naar het transformatorstation
     const sub = ind.plekken.sub, links = sub.x > cx;
     const x0 = links ? W * T : 0, x1 = (sub.x + (links ? 2.5 : .5)) * T;
@@ -2459,7 +2479,7 @@ const Kaart = (function () {
       ctx.fillStyle = C('#7A3426'); ctx.fillRect(X + T * .15, Y + T * .3, T * .7, T * .1);
       if (licht) { ctx.fillStyle = 'rgba(250,199,117,' + anim.donker + ')'; ctx.fillRect(X + T * .3, Y + T * .55, T * .4, T * .12); }
       const k = P.kerk, KX = k.x * T, KY = k.y * T;
-      ctx.fillStyle = C('#ECEBE2'); ctx.fillRect(KX - .5, KY - .5, T + 1, T + 1);               // kerkplein, net als de rest van de bebouwing
+      ctx.fillStyle = C('#ECEBE2'); ctx.fillRect(KX + T * .07, KY + T * .07, T * .86, T * .86);   // kerkplein binnen de straatjes, zodat de wegen eromheen doorlopen
       ctx.fillStyle = C('#6E6A62'); ctx.fillRect(KX + T * .38, KY + T * .28, T * .24, T * .56);  // schip
       ctx.fillRect(KX + T * .26, KY + T * .46, T * .48, T * .15);                                 // dwarsschip
       ctx.fillStyle = C('#4F4B44'); ctx.fillRect(KX + T * .41, KY + T * .14, T * .18, T * .18); // toren
