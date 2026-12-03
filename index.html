@@ -636,6 +636,8 @@ details.how.echt ul { margin: 2px 0 8px; padding-left: 20px; }
 .bv-bouw.flex { background: #fff; color: var(--accent); border: 2px solid var(--accent); }
 .bv-rij .bv-naam { min-width: 7em; }
 @media (min-width: 601px) { .bv-rij .bv-prijs { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; } .bv-rij .bv-optie { overflow: hidden; } }
+.bv-voet .kort { display: none; }
+@media (max-width: 600px) { .bv-voet .lang { display: none; } .bv-voet .kort { display: inline; } .bv-voet .bv-mand { flex: 1 0 auto; white-space: nowrap; } .bv-voet #bv-ongedaan { padding: 6px 10px; } }
 
 </style>
 </head>
@@ -3228,9 +3230,7 @@ const Vragen = (function () {
   function openBouw() {
     if (fase !== 'bouwen' || s.over) return;
     bv.open = true; bv.id = null; $('bouwvenster').hidden = false; $('tipklein').hidden = true;
-    // is er dit jaar iets nieuws? open dan meteen dat tabblad en kies het
-    const nieuw = E.OPTIES.find(o => o.vanaf === s.jaar && !o.verborgen);
-    if (nieuw) { const tab = MENU.find(m => m[2].some(g => g.ids.includes(nieuw.id))); if (tab) { bv.tab = tab[0]; bv.id = nieuw.id; } }
+    // nieuwe opties krijgen alleen een oranje naam; het venster kiest niets vanzelf
     renderBouwvenster();
   }
   function sluitBouw() { if (!bv.open) return; bv.open = false; $('bouwvenster').hidden = true; $('tipklein').hidden = true; render(); }
@@ -3361,6 +3361,11 @@ const Vragen = (function () {
       const donker = kh.h >= 17 || kh.h < 8;
       noot = `<p class="bv-noot">Op het krapste uur (${kh.h} u${donker ? ', donker' : ''}) verandert er niets: de reserve blijft gelijk.${gasB < gasA - 0.05 ? ` Je gebruikt wel minder gas, dus minder CO₂${kB < kA - 0.01 ? ' en lagere kosten' : ''}.` : ''}</p>`;
     }
+    if (id === 'kern') {
+      let duw = 0;
+      for (const d of E.DAGEN) resMet.dagen[d.id].uren.forEach((u, h) => { const v = resBase.dagen[d.id].uren[h]; duw = Math.max(duw, (u.exp + u.weg + u.laad + u.h2in) - (v.exp + v.weg + v.laad + v.h2in)); });
+      if (duw >= 1) noot += `<p class="bv-noot">De kerncentrale kan niet afschalen: op het drukste uur duwt hij ${f(duw, 0)} MW zon en wind naar het overschot (opslaan, verkopen of afschakelen).</p>`;
+    }
     return `<table class="bv-effect"><tr><th>Reserve op het krapste uur</th><th>${kopNu}</th><th></th><th>${kopNa}</th></tr>${rijen}${jaar}</table>${noot}`;
   }
   function infoHtml(id) {
@@ -3459,8 +3464,8 @@ const Vragen = (function () {
     ib.innerHTML = infoHtml(bv.id);
     ib.scrollTop = itop;
     const gekocht = Object.entries(s.gekochtDitJaar || {}).map(([id, n]) => `${E.OPTIE[id].naam}${n > 1 ? ` ×${n}` : ''}`);
-    $('bv-voet').innerHTML = `<div class="bv-mand">${gekocht.length ? `<b>Dit jaar:</b> ${esc(gekocht.join(', '))} · €\u00a0${f(uit)}\u00a0mln` : 'Nog niets gebouwd dit jaar.'}</div>
-      ${gekocht.length ? '<button class="uitlegknop" id="bv-ongedaan">Alles ongedaan</button>' : ''}<button class="knop licht" id="bv-klaar">Klaar ✓</button><button class="knop" id="bv-door">${s.jaar - E.START === E.PENSIOEN - 1 ? 'Laatste jaar spelen ▶' : `Naar ${s.jaar + 1} ▶`}</button>`;
+    $('bv-voet').innerHTML = `<div class="bv-mand">${gekocht.length ? `<span class="lang"><b>Dit jaar:</b> ${esc(gekocht.join(', '))} · </span><span class="kort">−</span>€\u00a0${f(uit)}\u00a0mln` : '<span class="lang">Nog niets gebouwd dit jaar.</span><span class="kort">Niets gebouwd</span>'}</div>
+      ${gekocht.length ? '<button class="uitlegknop" id="bv-ongedaan" title="Alles ongedaan maken"><span class="lang">Alles ongedaan</span><span class="kort">↶</span></button>' : ''}<button class="knop licht" id="bv-klaar">Klaar ✓</button><button class="knop" id="bv-door">${s.jaar - E.START === E.PENSIOEN - 1 ? 'Laatste jaar spelen ▶' : `Naar ${s.jaar + 1} ▶`}</button>`;
     const lang = snapshot.projecten;
     const langNm = { kern: 'kerncentrale', windZee: 'wind op zee', net: 'netverzwaring', bio: 'biomassacentrale', gasOmbouw: 'ombouw naar waterstof' };
     const langTxt = lang.length ? `Nog in aanbouw: ${[...new Set(lang.map(p => `${langNm[p.id] || E.OPTIE[p.id].naam.toLowerCase()} (${s.jaar + p.klaarIn})`))].join(', ')}.` : '';
@@ -3964,16 +3969,24 @@ const Vragen = (function () {
       if (o.basis) {
         const vb = laagWaarden(o.basis.uren[u.h], o.basis);
         const klein = x => x < 0.05 * ymax / 20 || x < 0.1;
-        for (const l of lagen.concat(over)) {
-          if (l.k === 'tekort' || l.k === 'cong') continue;
-          const key = (l.over ? 'o' : '') + l.k;
-          const d = l.v - (vb[key] || 0);
+        // per bron: alleen wat die bron in totaal (geleverd + overschot) meer levert, als één blok.
+        // Zo zie je bij een kerncentrale één blok kern, en schuift de zon gewoon mee naar het overschot.
+        for (const k of ['kern', 'wind', 'zon', 'bat', 'h2', 'bio', 'imp', 'gas']) {
+          const lg = lagen.find(l => l.k === k), ov = over.find(l => l.k === k);
+          const nu = (lg ? lg.v : 0) + (ov ? ov.v : 0), was = (vb[k] || 0) + (vb['o' + k] || 0);
+          let d = nu - was;
           if (klein(d)) continue;
-          // onderste deel: wat je dit jaar bouwt; bovenste deel: wat al in aanbouw was (alleen met het vinkje aan)
-          // alles wat erbij komt (ook wat al in aanbouw was, als het vinkje aan staat) donker gestreept; de tooltip maakt het onderscheid
-          const y1 = l.y0 + l.v - d;
-          c.fillStyle = markPatroon(c); blok(u.h, y1, d);
-          c.strokeStyle = '#0d4f4f'; c.lineWidth = 1.5; c.strokeRect(X(u.h) + 1, Y(y1 + d) + 0.5, bw - 2, Y(y1) - Y(y1 + d) - 1);
+          const stukken = [];
+          if (ov && ov.v > 1e-6) { const x = Math.min(ov.v, d); stukken.push([ov.y0 + ov.v - x, x]); d -= x; }
+          if (lg && d > 1e-6) { const x = Math.min(lg.v, d); stukken.push([lg.y0 + lg.v - x, x]); }
+          // aansluitende stukken samenvoegen tot één blok
+          stukken.sort((p, q) => p[0] - q[0]);
+          const blokken = [];
+          for (const [y, hh] of stukken) { const vorig = blokken[blokken.length - 1]; if (vorig && Math.abs(vorig[0] + vorig[1] - y) < 1e-6) vorig[1] += hh; else blokken.push([y, hh]); }
+          for (const [y1, hh] of blokken) {
+            c.fillStyle = markPatroon(c); blok(u.h, y1, hh);
+            c.strokeStyle = '#0d4f4f'; c.lineWidth = 1.5; c.strokeRect(X(u.h) + 1, Y(y1 + hh) + 0.5, bw - 2, Y(y1) - Y(y1 + hh) - 1);
+          }
         }
       }
     }
