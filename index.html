@@ -527,6 +527,9 @@ canvas.klikbaar, #kaartcv { cursor: zoom-in; }
 details.how.echt { margin: 0 0 14px; font-size: 14.5px; }
 details.how.echt p { margin: 4px 0 8px; }
 details.how.echt ul { margin: 2px 0 8px; padding-left: 20px; }
+details.how.over li { margin-bottom: 5px; font-size: 13.5px; }
+details.how.over a { color: var(--accent2); overflow-wrap: anywhere; }
+.linkknop { background: none; border: 0; padding: 0; font: inherit; color: var(--accent2); text-decoration: underline; cursor: pointer; }
 
 /* sluitknoppen: altijd zichtbaar kruisje (svg), in elke browser */
 .sluit { color: var(--inkt); display: inline-flex; align-items: center; justify-content: center; padding: 0; cursor: pointer; }
@@ -657,6 +660,7 @@ details.how.echt ul { margin: 2px 0 8px; padding-left: 20px; }
       <button class="knop licht" id="startuitleg">Zo werkt het</button>
     </div>
     <p class="klein" id="beststart" style="margin-top:14px"></p>
+    <p class="klein" style="margin-top:6px"><button class="linkknop" id="startover">Over deze app</button></p>
   </div>
 </div>
 
@@ -754,13 +758,8 @@ details.how.echt ul { margin: 2px 0 8px; padding-left: 20px; }
 <div id="uitleg" class="overlay" hidden>
   <div class="paneel">
     <h2>Zo werkt het</h2>
-    <div class="kaartjes">
-      <div><b>1. Nieuw jaar</b>Je ziet hoe het vorige jaar ging. De gemeente groeit en er gebeurt iets: warmtepompen, een datacenter, een collega-wethouder met een plan…</div>
-      <div><b>2. Bouwen</b>Open het bouwmenu. Je ziet meteen wat een keuze doet. Sommige dingen hebben bouwtijd.</div>
-      <div><b>3. Volgend jaar</b>Het spel rekent drie typedagen uur voor uur door. Is er een uur te weinig vermogen? Black-out.</div>
-    </div>
-    <p><b>Je doel:</b> houd het licht zo lang mogelijk aan.</p>
     <p>Als wethouder Energie bepaal jij wat het lokale energiebedrijf bouwt en inkoopt. Daarnaast zorg je voor besparing, zoals isoleren en slim laden, voor een stroomnet dat alles aankan, en maak je afspraken met je collega-wethouders. Is wat je zelf opwekt niet genoeg, dan koop je energie van buiten de gemeente.</p>
+    <p><b>Je doel:</b> houd het licht zo lang mogelijk aan.</p>
     <details class="how echt"><summary>Wat doet een wethouder Energie in het echt?</summary>
       <p>In het echt bouwt een gemeente meestal zelf geen centrales en levert ze geen energie. Het werk is verdeeld:</p>
       <ul>
@@ -771,10 +770,33 @@ details.how.echt ul { margin: 2px 0 8px; padding-left: 20px; }
       <p>De gemeente, en dus de wethouder, stuurt vooral: ze wijst plekken aan voor windturbines en zonneparken en geeft vergunningen, maakt met de regio afspraken over hoeveel duurzame energie er komt, maakt plannen om wijken van het aardgas te halen, helpt inwoners met isoleren (advies, subsidies) en overlegt met de netbeheerder over een vol stroomnet. Ook het betrekken van inwoners hoort erbij: wie wil er een windturbine in de buurt?</p>
       <p>In het spel doe jij dat allemaal tegelijk, zodat je zelf de keuzes kunt maken.</p>
     </details>
+    <div class="kaartjes">
+      <div><b>1. Nieuw jaar</b>Je ziet hoe het vorige jaar ging. De gemeente groeit en er gebeurt iets: warmtepompen, een datacenter, een collega-wethouder met een plan… Soms stelt de gemeenteraad een rekenvraag; een goed antwoord levert geld op.</div>
+      <div><b>2. Bouwen</b>Open het bouwmenu. Je ziet diagrammen met de vraag en het aanbod, afhankelijk van het weer, en meteen wat een keuze doet. Sommige dingen hebben bouwtijd. Het echte weer verschilt een beetje van de verwachting.</div>
+      <div><b>3. Doorrekenen</b>Het spel rekent drie typedagen uur voor uur door: een zonnige zomerdag (150 dagen), een gewone winterdag (185 dagen) en een windstille, koude winterdag (30 dagen). Is er een uur te weinig vermogen? Black-out.</div>
+    </div>
     <p style="margin-bottom:4px"><b>Game over:</b> je wordt als wethouder naar huis gestuurd als</p>
     <ul class="gameover-lijst"><li>er voor de derde keer een black-out is;</li><li>je CO₂-uitstoot meer dan 2,5 keer de grens is;</li><li>je schuld groter wordt dan een heel jaarbudget.</li></ul>
-    <p><b>Let op het verschil:</b> <i>vermogen</i> (MW) is hoeveel energie per seconde; <i>energie</i> (MWh) is hoeveel in totaal. Een batterij heeft allebei: vermogen (hoe snel) en capaciteit (hoeveel).</p>
-    <p class="klein">De diagrammen zijn een verwachting bij normaal weer. Het echte weer verschilt per jaar.</p>
+    <p><b>Let op het verschil:</b> <i>vermogen</i> (MW) is hoeveel energie per seconde; <i>energie</i> (MWh) is hoeveel energie in totaal. Een batterij heeft allebei: vermogen (hoe snel) en capaciteit (hoeveel).</p>
+    <details class="how echt over" id="over"><summary>Over deze app</summary>
+      <p><b>Maker.</b> Black-out is gemaakt door Gijs Koetsenruijter, natuurkundedocent, binnen de Fase van Beproeven van het nieuwe examenprogramma natuurkunde. Gemaakt met hulp van Claude.</p>
+      <p><b>Contact.</b> Feedback of een fout gevonden? Mail naar <a href="mailto:g.a.koetsenruijter@rvec.nl">g.a.koetsenruijter@rvec.nl</a>.</p>
+      <p><b>Verantwoording.</b> De routes in het spel volgen de toekomstscenario's van de netbeheerders voor een klimaatneutraal Nederland in 2050 (II3050): veel wind op zee, inkoop uit Europa (stroom en groene waterstof), of zelf en lokaal opwekken met onder meer warmtenetten. Een kerncentrale kan ook, maar is duur en traag. De getallen zijn vereenvoudigd, maar wel realistisch van grootte. De gemeente groeit in het spel steeds sneller, zodat het altijd een keer misgaat; het CBS verwacht juist dat de groei afvlakt.</p>
+      <p><b>Bronnen</b></p>
+      <ul>
+        <li>Netbeheer Nederland (2023). <a href="https://www.netbeheernederland.nl/sites/default/files/2023-12/conclusies_20231109_0.pdf" target="_blank" rel="noopener"><i>Integrale Infrastructuurverkenning 2030–2050 (II3050), editie 2: conclusies</i></a>.</li>
+        <li>CBS (2025). <a href="https://www.cbs.nl/nl-nl/longread/statistische-trends/2025/kernprognose-2025-2070-20-6-miljoen-inwoners-verwacht-in-2070" target="_blank" rel="noopener"><i>Kernprognose 2025–2070</i></a>.</li>
+        <li>Kerncentrale: Asuega-Souza (2022). <a href="https://mountainscholar.org/bitstream/10217/235634/1/AsuegaSouza_colostate_0053N_17378.pdf" target="_blank" rel="noopener"><i>Techno-economic analysis of advanced small modular nuclear reactors</i></a>. Colorado State University.</li>
+        <li>Kerncentrale: Mondaq (2025). <a href="https://www.mondaq.com/the-economics-of-small-modular-reactors-a-primer-for-investors-and-policymakers/1849844" target="_blank" rel="noopener"><i>The economics of small modular reactors</i></a>.</li>
+        <li>Gascentrale: Bloomberg (2026). <a href="https://www.bloomberg.com/news/articles/2026-04-23/cost-to-build-natural-gas-fired-power-plant-surges-66-bnef-says" target="_blank" rel="noopener"><i>Cost to build a natural gas-fired power plant surges 66%, BNEF says</i></a>.</li>
+        <li>Gascentrale: Thunder Said Energy. <a href="https://thundersaidenergy.com/?p=4701" target="_blank" rel="noopener"><i>Gas to power: project economics</i></a>.</li>
+        <li>Elektrolyser: European Hydrogen Observatory. <a href="https://observatory.clean-hydrogen.europa.eu/hydrogen-landscape/production-trade-and-cost/electrolyser-cost" target="_blank" rel="noopener"><i>Electrolyser cost</i></a>.</li>
+        <li>Elektrolyser: pv magazine (2026). <a href="https://www.pv-magazine.com/2026/05/08/the-hydrogen-stream-nel-asa-launches-new-pressurized-alkaline-electrolyzer/" target="_blank" rel="noopener"><i>Nel ASA launches new pressurized alkaline electrolyzer</i></a>.</li>
+        <li>Wind op zee: Danish Energy Agency (2025). <a href="https://ens.dk/media/6379/download" target="_blank" rel="noopener"><i>Technology Catalogue: offshore wind</i></a>.</li>
+        <li>Henk Wessel, wethouder in Elburg: Binnenlands Bestuur. <a href="https://www.binnenlandsbestuur.nl/bestuur-en-organisatie/bestuurlijke-organisatie/het-rijk-laat-ons-te-vaak-in-de-steek" target="_blank" rel="noopener"><i>'Het rijk laat ons te vaak in de steek'</i></a>.</li>
+        <li>Overige kengetallen (verbruik per huishouden, rendementen, vollasturen, opbrengst van zon en wind) zijn afgeronde standaardwaarden, bewust vereenvoudigd.</li>
+      </ul>
+    </details>
     <div class="startknoppen" style="justify-content:flex-start"><button class="knop" id="sluituitleg">Begrepen</button></div>
   </div>
 </div>
@@ -4529,6 +4551,7 @@ const Vragen = (function () {
     $('nieuw').addEventListener('click', () => { try { localStorage.removeItem(OPSLAG); } catch (e) { } nieuwSpel(startSeed === null ? undefined : startSeed); });
     $('verder').addEventListener('click', verderSpelen);
     $('startuitleg').addEventListener('click', toonUitleg);
+    $('startover').addEventListener('click', () => { toonUitleg(); $('over').open = true; setTimeout(() => $('over').scrollIntoView({ block: 'start' }), 30); });
     $('uitlegknop').addEventListener('click', toonUitleg);
     $('opnieuwknop').addEventListener('click', () => { $('opnieuwvraag').hidden = false; });
     $('opnieuw-nee').addEventListener('click', () => { $('opnieuwvraag').hidden = true; });
