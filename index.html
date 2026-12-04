@@ -1948,7 +1948,7 @@ const Kaart = (function () {
     reserveer('sub', 13, 0, 3, 2);
     reserveer('h2', 17, 0, 2, 2);
     reserveer('bio', 1, 4, 2, 2);
-    // hoofdwegen: waar de weg schuin door een vak loopt (niet langs de rand), komt geen huis
+    // hoofdwegen: waar de weg door een vak loopt (niet precies langs de rand), komt geen huis; anders valt de brede weg over de huizen
     const vrijWeg = (x, y) => { const fx = x - Math.floor(x), fy = y - Math.floor(y); if (fx < .12 || fx > .88 || fy < .12 || fy > .88) return; const k = K(Math.floor(x), Math.floor(y)); if (x >= 0 && y >= 0 && x < W && y < H && grid[k] === 'gras') grid[k] = 'weg'; };
     for (let y = 0; y < H; y += .1) vrijWeg(wegX(y), y);
     for (let x = 0; x < W; x += .1) vrijWeg(x, wegY(x));
@@ -1959,6 +1959,7 @@ const Kaart = (function () {
       for (let y = Math.floor(a); y <= Math.floor(b2); y++) if (y >= 0 && y < H && grid[K(x, y)] === 'gras') grid[K(x, y)] = 'spoor';
     }
     reserveer('station', rx + 1, Math.floor(spoorY(rx + 1.5)) + 1, 1, 1);
+    plekken.station = { x: rx + 1, y: Math.floor(spoorY(rx + 1.5)), w: 1, h: 2 };   // het station ligt direct tegen het spoor aan
     reserveer('bedrijf2', rx + 2, Math.max(0, Math.floor(spoorY(rx + 2.5)) - 2), 3, 2);   // tweede bedrijventerrein: bij het station, aan de overkant van het spoor
     reserveer('kerk', cx - 2, cy, 1, 1);                       // kerk aan het plein bij de kruising
     // strook voor de hoogspanningslijnen (van de kaartrand naar het transformatorstation): daar wordt niet gebouwd
@@ -1972,7 +1973,32 @@ const Kaart = (function () {
     }
     // volgorde waarin de stad groeit
     const volgorde = [], bebouwd = new Uint8Array(W * H);
-    const bouw = (x, y) => { if (grid[K(x, y)] !== 'gras' || bebouwd[K(x, y)]) return false; bebouwd[K(x, y)] = 1; volgorde.push(vak(seed, x, y)); return true; };
+    // huizen langs een hoofdweg: bereken welk deel van het vak vrij is van de weg (halve breedte .075 plus een randje)
+    // en schaal de huizen van dat vak naar dat vrije deel. Zo staan ze netjes langs de weg en overlappen ze elkaar nooit.
+    const WEGM = .1;
+    const vrijVanWeg = v => {
+      let x0 = .08, x1 = .94, y0 = .08, y1 = .94;
+      // bestrating van het vak: houdt op onder de hoofdweg (niet aan de overkant ervan doorlopen)
+      // ligt de weg vlak naast het vak (minder dan een half vak), dan loopt de bestrating door tot onder de weg
+      let p0 = -9, p1 = 9, q0 = -9, q1 = 9;
+      for (let x = v.x; x <= v.x + 1; x += .05) { const w = wegY(x) - v.y; if (w > -.5 && w <= .5) q0 = Math.max(q0, w); else if (w > .5 && w < 1.5) q1 = Math.min(q1, w); }
+      for (let y = v.y; y <= v.y + 1; y += .05) { const u = wegX(y) - v.x; if (u > -.5 && u <= .5) p0 = Math.max(p0, u); else if (u > .5 && u < 1.5) p1 = Math.min(p1, u); }
+      v.pv = [p0 === -9 ? 0 : Math.min(.5, p0), q0 === -9 ? 0 : Math.min(.5, q0), p1 === 9 ? 1 : Math.max(.5, p1), q1 === 9 ? 1 : Math.max(.5, q1)];
+      for (let x = v.x - WEGM; x <= v.x + 1 + WEGM; x += .02) {          // oost-westweg
+        const w = wegY(x) - v.y; if (w < -WEGM || w > 1 + WEGM) continue;
+        if (w <= .5) y0 = Math.max(y0, w + WEGM); else y1 = Math.min(y1, w - WEGM);
+      }
+      for (let y = v.y - WEGM; y <= v.y + 1 + WEGM; y += .02) {          // noord-zuidweg, ook het schuine stuk
+        const u = wegX(y) - v.x; if (u < -WEGM || u > 1 + WEGM) continue;
+        if (u <= .5) x0 = Math.max(x0, u + WEGM); else x1 = Math.min(x1, u - WEGM);
+      }
+      if (x0 === .08 && x1 === .94 && y0 === .08 && y1 === .94) return v;
+      if (x1 - x0 < .25 || y1 - y0 < .25) { v.hs = []; return v; }
+      const sx = (x1 - x0) / .86, sy = (y1 - y0) / .86;
+      v.hs = v.hs.map(h => ({ ...h, x: x0 + (h.x - .08) * sx, w: h.w * sx, y: y0 + (h.y - .08) * sy, h: h.h * sy }));
+      return v;
+    };
+    const bouw = (x, y) => { if (grid[K(x, y)] !== 'gras' || bebouwd[K(x, y)]) return false; bebouwd[K(x, y)] = 1; volgorde.push(vrijVanWeg(vak(seed, x, y))); return true; };
     const isB = (x, y) => x >= 0 && y >= 0 && x < W && y < H && bebouwd[K(x, y)];
     [[cx, cy], [cx - 1, cy], [cx, cy - 1], [cx + 1, cy]].forEach(([x, y]) => bouw(x, y));
     const aanWater = (x, y) => { for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const g = grid[K(Math.max(0, Math.min(W - 1, x + dx)), Math.max(0, Math.min(H - 1, y + dy)))]; if (g === 'water' || g === 'rivier' || g === 'oever') return true; } return false; };
@@ -2020,7 +2046,7 @@ const Kaart = (function () {
     const bk = [];
     for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
       if (grid[K(x, y)] !== 'gras' || zone[K(x, y)]) continue;
-      if (Math.abs(y - wegY(x)) > 1 && Math.abs(x - wegX(y)) > 1 && Math.abs(y - spoorY(x)) > 1) bk.push([x, y, rng()]);
+      if (Math.abs(y - wegY(x)) > 1 && Math.abs(x - wegX(y)) > 1 && Math.abs(y - spoorY(x)) > 1 && afstVaart(x + .5, y + .5) > 1.3) bk.push([x, y, rng()]);   // niet vlak aan de vaart (anders staat het bruggetje onder de boerderij)
     }
     bk.sort((a, b) => a[2] - b[2]);
     for (const [x, y] of bk) {
@@ -2200,6 +2226,10 @@ const Kaart = (function () {
   const PAL = { oud: ['#B5532F', '#C4623A', '#A84A2A', '#D07850'], mid: ['#F0997B', '#D85A30', '#F5C4B3', '#D3D1C7'], nieuw: ['#F5D7C8', '#E9E4DA', '#F3C8A8', '#DCD7CC'] };
   const wijkSoort = i => i < OUD ? 'oud' : i < START_VAKKEN ? 'mid' : 'nieuw';
   function huisKleur(i, ci) { const p = PAL[wijkSoort(i)]; return p[Math.floor(ci * p.length) % p.length]; }
+  // een tint donkerder (blijft een hex-kleur, zodat C() er de nacht nog overheen kan leggen)
+  function donker(a, f) {
+    return '#' + [1, 3, 5].map(i => Math.round(parseInt(a.substr(i, 2), 16) * (1 - f)).toString(16).padStart(2, '0')).join('');
+  }
   function mix(a, b, f) {
     const pa = [1, 3, 5].map(i => parseInt(a.substr(i, 2), 16)), pb = [1, 3, 5].map(i => parseInt(b.substr(i, 2), 16));
     return 'rgb(' + pa.map((v, i) => Math.round(v + (pb[i] - v) * f)).join(',') + ')';
@@ -2233,7 +2263,11 @@ const Kaart = (function () {
     for (const f of ind.velden) { ctx.fillStyle = C(f.c); ctx.fillRect(f.x * T, f.y * T, f.w * T, f.h * T); ctx.strokeRect(f.x * T, f.y * T, f.w * T, f.h * T); }
     // ondergrond van de bebouwing
     ctx.fillStyle = C('#ECEBE2');
-    for (let i = 0; i < b.vakken; i++) { const v = ind.volgorde[i]; ctx.fillRect(v.x * T - .5, v.y * T - .5, T + 1, T + 1); }
+    for (let i = 0; i < b.vakken; i++) {
+      const v = ind.volgorde[i], [p0, q0, p1, q1] = v.pv || [0, 0, 1, 1];
+      const l = p0 !== 0 ? 0 : .5, o = q0 !== 0 ? 0 : .5, r = p1 !== 1 ? 0 : .5, n = q1 !== 1 ? 0 : .5;   // naadloos aan de buren, niet over de weg heen
+      ctx.fillRect((v.x + p0) * T - l, (v.y + q0) * T - o, (p1 - p0) * T + l + r, (q1 - q0) * T + o + n);
+    }
     { const k = ind.plekken.kerk; ctx.fillRect(k.x * T - .5, k.y * T - .5, T + 1, T + 1); }   // ook onder het kerkplein
     ctx.fillStyle = C('#85B7EB'); ctx.strokeStyle = C('#B5D4F4'); ctx.lineWidth = 2;
     ctx.beginPath(); ind.oever.forEach(([x, y], i) => i ? ctx.lineTo(x * T, y * T) : ctx.moveTo(x * T, y * T)); ctx.closePath(); ctx.fill(); ctx.stroke();
@@ -2241,7 +2275,13 @@ const Kaart = (function () {
     ctx.fillStyle = C('#185FA5');
     for (let i = 0; i < nW; i++) { const [x, y] = ind.meer[i]; ctx.fillRect(x * T + T * .15, y * T + T * .3, T * .3, T * .4); ctx.fillRect(x * T + T * .55, y * T + T * .3, T * .3, T * .4); }
     ctx.fillStyle = C('#639922');
-    for (const [x, y, r] of ind.bomen) { const k = K(Math.floor(x), Math.floor(y)); if (ind.grid[k] !== 'gras' || bebouwdSet.has(k)) continue; ctx.beginPath(); ctx.arc(x * T, y * T, r * T, 0, 7); ctx.fill(); }
+    // geen boom op een weg of op het spoor
+    const tw = toegangswegen(ind, b.vakken);
+    const afstSeg = (x, y, x0, y0, x1, y1) => { const dx = x1 - x0, dy = y1 - y0, l = dx * dx + dy * dy, s = l ? Math.max(0, Math.min(1, ((x - x0) * dx + (y - y0) * dy) / l)) : 0; return Math.hypot(x - x0 - s * dx, y - y0 - s * dy); };
+    const boomOpWeg = (x, y, r) => Math.abs(ind.wegX(y) - x) < r + .12 || Math.abs(ind.wegY(x) - y) < r + .12 || Math.abs(ind.spoorY(x) - y) < r + .18
+      || tw.some(([x0, y0, x1, y1]) => afstSeg(x, y, x0, y0, x1, y1) < r + .08)
+      || [[-1, -1], [1, -1], [-1, 1], [1, 1]].some(([a, c2]) => isB(Math.floor(x + a * r), Math.floor(y + c2 * r)));   // niet half over een huizenblok
+    for (const [x, y, r] of ind.bomen) { const k = K(Math.floor(x), Math.floor(y)); if (ind.grid[k] !== 'gras' || bebouwdSet.has(k) || boomOpWeg(x, y, r)) continue; ctx.beginPath(); ctx.arc(x * T, y * T, r * T, 0, 7); ctx.fill(); }
     // de vaart: recht gegraven water met een slingerend beekje aan het eind
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     ctx.strokeStyle = C('#B5D4F4'); ctx.lineWidth = T * .78;
@@ -2264,12 +2304,13 @@ const Kaart = (function () {
     const vaartYbij = x => { let best = null, bd = .2; for (let y = 0; y <= H; y += .05) { const d = ind.afstVaart(x, y); if (d < bd) { bd = d; best = y; } } return best; };
     // hoofdwegen: noord-zuid (buigt in het zuiden af) en oost-west in het zuiden
     const rx = ind.rx;
-    ctx.strokeStyle = C('#A8A59C'); ctx.lineCap = 'round'; ctx.lineWidth = Math.max(2, T * .15);
+    const WEGKLEUR = '#A8A59C';   // alle wegen dezelfde kleur; de breedte laat zien hoe belangrijk een weg is
+    ctx.strokeStyle = C(WEGKLEUR); ctx.lineCap = 'round'; ctx.lineWidth = Math.max(2, T * .15);
     ctx.beginPath(); for (let y = 0; y <= H; y += .5) { const x = ind.wegX(y) * T; y ? ctx.lineTo(x, y * T) : ctx.moveTo(x, 0); } ctx.stroke();
     ctx.beginPath(); for (let x = 0; x <= W; x += .5) { const y = ind.wegY(x) * T; x ? ctx.lineTo(x * T, y) : ctx.moveTo(0, y); } ctx.stroke();
     { for (let y = 0; y < H; y += .05) if (ind.afstVaart(ind.wegX(y), y) < .1) { brugOp(ind.wegX(y), y, ctx.lineWidth); break; } }
     // de oude kern: een kruis van straten met de kerk
-    ctx.strokeStyle = C('#B4B2A9'); ctx.lineWidth = Math.max(1.5, T * .1);
+    ctx.strokeStyle = C(WEGKLEUR); ctx.lineWidth = Math.max(1.5, T * .1);
     // de noord-zuidstraat begint bij de bovenste huizen langs de straat (groeit de stad over het spoor, dan loopt hij door met een overweg)
     let kernTop = cy;
     for (let y = cy - 1; y >= 0; y--) {
@@ -2300,12 +2341,14 @@ const Kaart = (function () {
     };
     const overwegen = [ind.wegX(ind.spoorY(rx))];
     if (kernOverweg) overwegen.push(cx);
+    // geen tweede weg vlak naast (en evenwijdig aan) een hoofdweg
+    const naastNZ = (x, y) => Math.abs(ind.wegX(y) - x) < .5, naastOW = (x, y) => Math.abs(ind.wegY(x) - y) < .5;
     // wijkwegen: rechte wegen door de bebouwing, een paar rijen en kolommen van de hoofdwegen af
-    ctx.lineWidth = Math.max(1.1, T * .08); ctx.strokeStyle = C('#BEBBB1');
+    ctx.lineWidth = Math.max(1.1, T * .08); ctx.strokeStyle = C(WEGKLEUR);
     for (const yy of [cy - 4, cy + 7]) {
       let start = null;
       for (let x = 0; x <= W; x++) {
-        const ja = x < W && (isB(x, yy - 1) || isB(x, yy)) && (isB(x, yy - 1) || isB(x - 1, yy - 1) || isB(x + 1, yy - 1)) && (isB(x, yy) || isB(x - 1, yy) || isB(x + 1, yy));
+        const ja = x < W && !naastOW(x + .5, yy) && (isB(x, yy - 1) || isB(x, yy)) && (isB(x, yy - 1) || isB(x - 1, yy - 1) || isB(x + 1, yy - 1)) && (isB(x, yy) || isB(x - 1, yy) || isB(x + 1, yy));
         if (ja && start === null) start = x;
         if (!ja && start !== null) { if (x - start >= 2) { ctx.beginPath(); ctx.moveTo(start * T, yy * T); ctx.lineTo(x * T, yy * T); ctx.stroke(); } start = null; }
       }
@@ -2313,13 +2356,13 @@ const Kaart = (function () {
     for (const xx of [cx - 3, cx + 4, rx - 4]) {
       let start = null;
       for (let y = 0; y <= H; y++) {
-        const ja = y < H && (isB(xx - 1, y) || isB(xx, y)) && (isB(xx - 1, y) || isB(xx - 1, y - 1) || isB(xx - 1, y + 1)) && (isB(xx, y) || isB(xx, y - 1) || isB(xx, y + 1));
+        const ja = y < H && !naastNZ(xx, y + .5) && (isB(xx - 1, y) || isB(xx, y)) && (isB(xx - 1, y) || isB(xx - 1, y - 1) || isB(xx - 1, y + 1)) && (isB(xx, y) || isB(xx, y - 1) || isB(xx, y + 1));
         if (ja && start === null) start = y;
         if (!ja && start !== null) { if (y - start >= 2) { ctx.beginPath(); ctx.moveTo(xx * T, start * T); ctx.lineTo(xx * T, y * T); ctx.stroke(); } start = null; }
       }
     }
     // toegangswegen naar losse wijken en boerderijen
-    ctx.strokeStyle = C('#C9C6BB'); ctx.lineWidth = Math.max(1, T * .07); ctx.lineCap = 'butt';
+    ctx.strokeStyle = C(WEGKLEUR); ctx.lineWidth = Math.max(1, T * .07); ctx.lineCap = 'butt';
     for (const [x0, y0, x1, y1] of toegangswegen(ind, b.vakken)) {
       // loopt de kernstraat al over het spoor, dan is een tweede weg vlak ernaast overbodig
       if (kernOverweg && x0 === x1 && Math.abs(x0 - cx) <= 1 && (ind.spoorY(x0) - y0) * (ind.spoorY(x0) - y1) < 0) continue;
@@ -2329,11 +2372,16 @@ const Kaart = (function () {
     }
     for (const x of overwegen) overweg(x);
     // straatjes
-    ctx.lineWidth = Math.max(.8, T * .055); ctx.strokeStyle = C('#D3D1C7');
+    ctx.lineWidth = Math.max(.8, T * .055); ctx.strokeStyle = C(WEGKLEUR);
     for (let i = 0; i < b.vakken; i++) {
       const v = ind.volgorde[i];
-      if (isB(v.x + 1, v.y)) { ctx.beginPath(); ctx.moveTo((v.x + 1) * T, v.y * T); ctx.lineTo((v.x + 1) * T, (v.y + 1) * T); ctx.stroke(); }
-      if (isB(v.x, v.y + 1)) { ctx.beginPath(); ctx.moveTo(v.x * T, (v.y + 1) * T); ctx.lineTo((v.x + 1) * T, (v.y + 1) * T); ctx.stroke(); }
+      // elk huizenblok heeft rondom een straat: rechts en onder altijd, links en boven als daar geen buurvak is
+      const st = (x0, y0, x1, y1) => { ctx.beginPath(); ctx.moveTo(x0 * T, y0 * T); ctx.lineTo(x1 * T, y1 * T); ctx.stroke(); };
+      const [p0, q0, p1, q1] = v.pv || [0, 0, 1, 1];        // straatjes lopen tot de hoofdweg, niet eroverheen
+      if (p1 === 1 && !naastNZ(v.x + 1, v.y + .5)) st(v.x + 1, v.y + q0, v.x + 1, v.y + q1);
+      if (q1 === 1 && !naastOW(v.x + .5, v.y + 1)) st(v.x + p0, v.y + 1, v.x + p1, v.y + 1);
+      if (p0 === 0 && !isB(v.x - 1, v.y) && !naastNZ(v.x, v.y + .5)) st(v.x, v.y + q0, v.x, v.y + q1);
+      if (q0 === 0 && !isB(v.x, v.y - 1) && !naastOW(v.x + .5, v.y)) st(v.x + p0, v.y, v.x + p1, v.y);
     }
     // rond het kerkplein lopen de straatjes gewoon door
     { const k = ind.plekken.kerk;
@@ -2364,16 +2412,39 @@ const Kaart = (function () {
       if (zon) { ctx.fillStyle = C('#378ADD'); ctx.fillRect(X + 1, Y + 1, Math.max(1, w - 2), d * .45); }
       if (licht) { ctx.fillStyle = 'rgba(250,199,117,' + anim.donker + ')'; ctx.fillRect(X + w * .35, Y + d * .55, Math.max(2, w * .3), Math.max(2, d * .25)); }
     };
+    // zonnepanelen: losse panelen in rijen, met een smalle naad ertussen (op een klein scherm één blauw vlak)
+    const panelen = (X, Y, w, d) => {
+      ctx.fillStyle = C('#185FA5');
+      const pw = Math.max(3, T * .06), ph = Math.max(3, T * .05), nx = Math.floor(w / pw), ny = Math.floor(d / ph);
+      if (nx < 1 || ny < 1 || nx * ny < 2 || T < 40) { ctx.fillRect(X, Y, w, d); return; }
+      const cw = w / nx, rh = d / ny;
+      for (let a = 0; a < nx; a++) for (let c2 = 0; c2 < ny; c2++) ctx.fillRect(X + a * cw + .5, Y + c2 * rh + .5, cw - 1, rh - 1);
+    };
+    // zadeldak van bovenaf: twee dakvlakken (zonkant licht, schaduwkant donker) met een nok ertussen
+    const zadeldak = (X, Y, w, d, kleur, langs, zonDeel) => {
+      const nokLijn = T > 30;
+      if (langs) {      // nok van links naar rechts: noordkant (boven) in de schaduw
+        ctx.fillStyle = C(donker(kleur, .18)); ctx.fillRect(X, Y, w, d / 2);
+        ctx.fillStyle = C(kleur); ctx.fillRect(X, Y + d / 2, w, d / 2);
+        if (zonDeel) panelen(X + w * .08, Y + d / 2 + d * .07, w * zonDeel, d * .36);
+        if (nokLijn) { ctx.fillStyle = C(donker(kleur, .4)); ctx.fillRect(X, Y + d / 2 - .6, w, 1.2); }
+      } else {          // nok van boven naar beneden: westkant (links) in de schaduw
+        ctx.fillStyle = C(donker(kleur, .18)); ctx.fillRect(X, Y, w / 2, d);
+        ctx.fillStyle = C(kleur); ctx.fillRect(X + w / 2, Y, w / 2, d);
+        if (zonDeel) panelen(X + w / 2 + w * .07, Y + d * .08, w * .36, d * zonDeel);
+        if (nokLijn) { ctx.fillStyle = C(donker(kleur, .4)); ctx.fillRect(X + w / 2 - .6, Y, 1.2, d); }
+      }
+    };
     for (let i = 0; i < b.vakken; i++) {
       const v = ind.volgorde[i];
       let f = 1;
       if (anim.nieuwVanaf !== undefined && i >= anim.nieuwVanaf) f = Math.max(0, Math.min(1, (now - anim.nieuwStart - (i - anim.nieuwVanaf) * 25) / 500));
       const zon = v.zonH < b.zon;
       for (let j = 0; j < Math.ceil(f * v.hs.length); j++) {
-        const h = v.hs[j], X = (v.x + h.x) * T, Y = (v.y + h.y) * T;
-        ctx.fillStyle = C(huisKleur(i, h.ci)); ctx.fillRect(X, Y, h.w * T, h.h * T);
-        if (zon && j === 0) { ctx.fillStyle = C('#378ADD'); ctx.fillRect(X + 1, Y + 1, h.w * T - 2, h.h * T * .45); }
-        if (licht) { ctx.fillStyle = 'rgba(250,199,117,' + anim.donker + ')'; ctx.fillRect(X + h.w * T * .35, Y + h.h * T * .5, Math.max(2, h.w * T * .3), Math.max(2, h.h * T * .25)); }
+        const h = v.hs[j], X = (v.x + h.x) * T, Y = (v.y + h.y) * T, w = h.w * T, d = h.h * T;
+        const langs = (w >= d) !== (h.ci > .8);                   // meestal langs de lange kant, soms andersom
+        zadeldak(X, Y, w, d, huisKleur(i, h.ci), langs, zon && j === 0 ? .55 + h.ci * .3 : 0);
+        if (licht) { ctx.fillStyle = 'rgba(250,199,117,' + anim.donker + ')'; ctx.fillRect(X + w * .35, Y + d * .5, Math.max(2, w * .3), Math.max(2, d * .25)); }
       }
       if (f < 1 && f > 0) { ctx.strokeStyle = 'rgba(239,159,39,' + (1 - f) + ')'; ctx.lineWidth = 2; ctx.strokeRect(v.x * T + 1, v.y * T + 1, T - 2, T - 2); }
     }
@@ -2397,25 +2468,45 @@ const Kaart = (function () {
       const p = groot ? { x: Math.min(q.x, u.x), y: q.y, w: q.w + u.w, h: q.h } : q;
       const X = p.x * T, Y = p.y * T, w = p.w * T, h = p.h * T;
       const gasAan = b.gas > 0 || b.gasBouw, omb = b.gasOmb > 0 || b.gasOmbBouw;
-      if (gasAan || omb || b.gasDicht) {
-        ctx.fillStyle = C('#D8D5CB'); ctx.fillRect(X + 2, Y + 2, w - 4, h - 4);   // terrein
-        hek(X + 2, Y + 2, w - 4, h - 4);
+      // van bovenaf: hal met plat dak en donkere rand, schoorstenen als rondjes met een wolkje rook
+      const ronde = (x, y, r, kleur) => { ctx.fillStyle = C(kleur); ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); };
+      const wolk = (x, y, i, sterk) => {
+        if (sterk <= .02 || anim.lichtUit) return;
+        const k = ((now / 1300) + i * .33) % 1;
+        ctx.globalAlpha = (1 - k) * .85 * Math.min(1, .3 + sterk);
+        ronde(x + k * T * .35, y - k * T * .2, T * (.06 + k * .12), '#F1EFE8');
+        ctx.globalAlpha = 1;
+      };
+      if (gasAan || omb) { ctx.fillStyle = C('#E3DFD3'); ctx.fillRect(X + 2, Y + 2, w - 4, h - 4); }   // terrein
+      else if (b.gasDicht) {   // gesloten: de fundering van de oude hal, puin, en het gras groeit terug
+        ctx.fillStyle = C('#D8D5CB'); ctx.fillRect(X + 2, Y + 2, w - 4, h - 4);
+        ctx.setLineDash([4, 3]); ctx.strokeStyle = C('#888780'); ctx.lineWidth = 1; ctx.strokeRect(X + w * .1, Y + h * .14, w * .8, h * .42); ctx.setLineDash([]);
+        ctx.fillStyle = C('#B4B2A9'); for (const [a, c2] of [[.25, .7], [.5, .78], [.72, .66], [.4, .3]]) ctx.fillRect(X + w * a, Y + h * c2, T * .1, T * .07);
+        ctx.fillStyle = C('#C0DD97'); ctx.fillRect(X + 2, Y + h * .72, w * .28, h * .28 - 2); ctx.fillRect(X + w * .7, Y + 2, w * .3 - 2, h * .2);
       }
-      // boven 30 MW gas komt er een tweede gebouw naast (elk gebouw max. 3 schoorstenen = 30 MW)
+      // boven 30 MW gas komt er een tweede hal naast (elke hal max. 3 schoorstenen = 30 MW)
       const gebouwen = gasAan ? (b.gas > 30 ? 2 : 1) : 0;
       const delen = gebouwen + (omb ? 1 : 0), dw = (w - 8) / Math.max(1, delen);
       let dx = X + 4;
+      if (gasAan && !b.gas) hek(X + 2, Y + 2, w - 4, h - 4);     // bouwplaats
       for (let g = 0; g < gebouwen; g++) {
-        doos(dx, Y + h * .42, dw - 2, h * .5, '#A9A69C', '#6E6B63', false, true);
+        ctx.fillStyle = C('#A9A69C'); ctx.fillRect(dx, Y + h * .1, dw - 3, h * .44);
+        ctx.fillStyle = C('#6E6B63'); ctx.fillRect(dx, Y + h * .1, dw - 3, h * .08);
         const mw = g === 0 ? Math.min(30, b.gas) : b.gas - 30;
-        const n = Math.max(1, Math.min(3, Math.ceil(mw / 10)));
-        for (let i = 0; i < n; i++) schoorsteen(dx + (i + .3) * (dw - 2) / n, Y + h * .42, h * .32, b.rook, i + 3 * g);
+        const n = b.gas ? Math.max(1, Math.min(3, Math.ceil(mw / 10))) : 0;
+        for (let i = 0; i < n; i++) {
+          const sx2 = dx + (i + .5) * (dw - 3) / n, sy2 = Y + h * .74;
+          ronde(sx2, sy2, T * .13, '#444441');
+          wolk(sx2 + T * .08, sy2 - T * .08, i + 3 * g, b.rook);
+        }
         dx += dw;
       }
       if (omb) {
-        doos(dx, Y + h * .42, dw - 2, h * .5, '#9FE1CB', '#1D9E75', false, true);
-        ctx.fillStyle = C('#5DCAA5'); ctx.beginPath(); ctx.arc(dx + dw * .5, Y + h * .3, T * .2, 0, 7); ctx.fill();   // waterstoftank
-        if (b.gasOmbBouw && !b.gasOmb) hek(dx, Y + h * .2, dw - 2, h * .72);
+        ctx.fillStyle = C('#9FE1CB'); ctx.fillRect(dx, Y + h * .1, dw - 3, h * .44);
+        ctx.fillStyle = C('#1D9E75'); ctx.fillRect(dx, Y + h * .1, dw - 3, h * .08);
+        ronde(dx + (dw - 3) / 2, Y + h * .76, T * .2, '#5DCAA5');          // waterstoftank
+        if (b.gasOmb) wolk(dx + (dw - 3) * .8, Y + h * .66, 7, .5);        // waterdamp
+        if (b.gasOmbBouw && !b.gasOmb) hek(dx, Y + h * .06, dw - 3, h * .86);
       }
     }
     // biomassacentrale: gebouw, schoorsteen en een houtstapel
@@ -2423,10 +2514,15 @@ const Kaart = (function () {
       const p = P.bio, X = p.x * T, Y = p.y * T, w = p.w * T, h = p.h * T;
       if (!b.bio) { hek(X + 3, Y + 3, w - 6, h - 6); }
       else {
-        doos(X + 3, Y + h * .35, w * .55, h * .55, '#B08D6A', '#6B4A2E', false, true);
-        schoorsteen(X + w * .42, Y + h * .35, h * .28, .4, 2);
-        ctx.fillStyle = C('#8C5A2B');
-        for (let k = 0; k < 6; k++) { ctx.beginPath(); ctx.arc(X + w * .72 + (k % 3) * T * .14, Y + h * .82 - Math.floor(k / 3) * T * .13, T * .07, 0, 7); ctx.fill(); }
+        ctx.fillStyle = C('#E3DFD3'); ctx.fillRect(X + 2, Y + 2, w - 4, h - 4);
+        ctx.fillStyle = C('#B08D6A'); ctx.fillRect(X + w * .08, Y + h * .1, w * .52, h * .4);      // hal met plat dak
+        ctx.fillStyle = C('#6B4A2E'); ctx.fillRect(X + w * .08, Y + h * .1, w * .52, h * .07);
+        ctx.fillStyle = C('#444441'); ctx.beginPath(); ctx.arc(X + w * .25, Y + h * .72, T * .13, 0, 7); ctx.fill();   // schoorsteen
+        if (!anim.lichtUit) { const k = (now / 1300) % 1; ctx.globalAlpha = (1 - k) * .8; ctx.fillStyle = C('#F1EFE8'); ctx.beginPath(); ctx.arc(X + w * .25 + T * .1 + k * T * .3, Y + h * .64 - k * T * .2, T * (.06 + k * .1), 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
+        for (const [a, c2, r] of [[.62, .7, .16], [.82, .62, .14], [.76, .86, .12], [.86, .28, .12]]) {   // houtstapels van bovenaf
+          ctx.fillStyle = C('#8C5A2B'); ctx.beginPath(); ctx.arc(X + w * a, Y + h * c2, T * r, 0, 7); ctx.fill();
+          ctx.fillStyle = C('#B08D6A'); ctx.beginPath(); ctx.arc(X + w * a, Y + h * c2, T * r * .4, 0, 7); ctx.fill();
+        }
       }
     }
     // bedrijven (groeit mee met de stad) en datacenters
@@ -2434,7 +2530,7 @@ const Kaart = (function () {
     // het grijze terrein groeit pand voor pand mee: alleen vakjes met een pand zijn bestraat
     const panden = bedrijfPanden(ind, b);
     // toegangswegen naar de bedrijventerreinen (alleen als er al een pand staat)
-    ctx.strokeStyle = C('#C9C6BB'); ctx.lineWidth = Math.max(1, T * .07); ctx.lineCap = 'butt';
+    ctx.strokeStyle = C(WEGKLEUR); ctx.lineWidth = Math.max(1, T * .07); ctx.lineCap = 'butt';
     if (panden.length) { const p1 = P.bedrijf, x = p1.x + 2, wy = ind.wegY(x); if (p1.y - wy > .2) { ctx.beginPath(); ctx.moveTo(x * T, wy * T); ctx.lineTo(x * T, p1.y * T); ctx.stroke(); } }
     if (panden.length > 12) { const p2 = P.bedrijf2, y = p2.y + p2.h - .5, wx = ind.wegX(y); if (p2.x - wx > .2) { ctx.beginPath(); ctx.moveTo(wx * T, y * T); ctx.lineTo(p2.x * T, y * T); ctx.stroke(); } }
     if (panden.length) {
@@ -2444,31 +2540,61 @@ const Kaart = (function () {
       for (const [x, y, r1, r2, r3, r4] of panden) {
         const w = (.56 + r1 * .22) * T, d = (.46 + r2 * .2) * T;
         const X = x * T + (T - w) * (.2 + r3 * .6), Y = y * T + (T - d) * (.2 + r4 * .6);
-        ctx.fillStyle = C(grijs[Math.floor(r1 * 97) % grijs.length]); ctx.fillRect(X, Y, w, d);
-        if (b.bedrijfZon) { ctx.fillStyle = C('#378ADD'); ctx.fillRect(X + 1.5, Y + 1.5, w - 3, d * .45); }
+        const kl = grijs[Math.floor(r1 * 97) % grijs.length], rand = Math.max(1, T * .05);
+        ctx.fillStyle = C(kl); ctx.fillRect(X, Y, w, d);                                        // plat dak
+        ctx.strokeStyle = C(donker(kl, .3)); ctx.lineWidth = Math.max(.8, T * .025); ctx.strokeRect(X + rand, Y + rand, w - 2 * rand, d - 2 * rand);   // dakrand
+        if (b.bedrijfZon || r3 < b.zon) panelen(X + rand * 2, Y + rand * 2, w - rand * 4, d - rand * 4);
+        else if (r2 > .5) { ctx.fillStyle = C(donker(kl, .22)); for (let k = 1; k < 5; k++) ctx.fillRect(X + rand, Y + d * k / 5 - .6, w - 2 * rand, 1.2); }   // sheddak
         if (licht) { ctx.fillStyle = 'rgba(250,199,117,' + anim.donker + ')'; ctx.fillRect(X + w * .3, Y + d * .6, Math.max(2, w * .4), Math.max(2, d * .2)); }
       }
     }
-    for (let i = 0; i < b.dc; i++) {
-      doos((P.dc.x + .1 + i * 1.5) * T, (P.dc.y + .15) * T, 1.3 * T, 1.7 * T, '#5F5E5A', '#3E3D3A', false, false, true);
-      ctx.fillStyle = anim.lichtUit ? C('#5F5E5A') : '#85B7EB';
-      for (let j = 0; j < 2; j++) ctx.fillRect((P.dc.x + .25 + i * 1.5) * T, (P.dc.y + 1.05 + j * .3) * T, T, 2);
+    for (let i = 0; i < b.dc; i++) {       // datacenter: plat dak vol koelunits
+      const X = (P.dc.x + .1 + i * 1.5) * T, Y = (P.dc.y + .15) * T, w = 1.3 * T, d = 1.7 * T;
+      ctx.fillStyle = C('#5F5E5A'); ctx.fillRect(X, Y, w, d);
+      for (let a = 0; a < 2; a++) for (let c2 = 0; c2 < 4; c2++) {
+        const ux = X + w * (.1 + a * .46), uy = Y + d * (.07 + c2 * .235), us = Math.min(w * .34, d * .18);
+        ctx.fillStyle = C('#888780'); ctx.fillRect(ux, uy, us, us);
+        ctx.fillStyle = C('#3E3D3A'); ctx.beginPath(); ctx.arc(ux + us / 2, uy + us / 2, us * .34, 0, 7); ctx.fill();
+      }
+      if (licht) { ctx.fillStyle = 'rgba(133,183,235,' + anim.donker + ')'; ctx.fillRect(X, Y + d - 2, w, 2); }
     }
     // batterijfabriek: bestraat terrein met een lange hal; groene band op het dak
     if (b.fab && P.fab) {
       const F = P.fab;
       ctx.fillStyle = C('#B9B6AE'); ctx.fillRect(F.x * T - .3, F.y * T - .3, F.w * T + .6, F.h * T + .6);
       const X = (F.x + .15) * T, Y = (F.y + .14) * T, w = (F.w - .3) * T, d = .72 * T;
-      ctx.fillStyle = C('#D3D1C7'); ctx.fillRect(X, Y, w, d);
-      ctx.fillStyle = C('#1D9E75'); ctx.fillRect(X, Y + d * .38, w, d * .24);
-      ctx.fillStyle = C('#8C8A82'); for (let k = 1; k < 6; k++) ctx.fillRect(X + w * k / 6 - .5, Y, 1, d);
+      ctx.fillStyle = C('#D3D1C7'); ctx.fillRect(X, Y, w, d);                                  // plat dak
+      const rd = Math.max(1.5, T * .06);
+      panelen(X + rd * 2, Y + rd * 2, w - rd * 4, d - rd * 4);
+      ctx.strokeStyle = C('#1D9E75'); ctx.lineWidth = rd; ctx.strokeRect(X + rd / 2, Y + rd / 2, w - rd, d - rd);   // groene dakrand
       if (licht) { ctx.fillStyle = 'rgba(250,199,117,' + anim.donker + ')'; for (let k = 0; k < 3; k++) ctx.fillRect(X + w * (.12 + k * .3), Y + d * .72, Math.max(2, w * .12), Math.max(2, d * .16)); }
     }
     // transformatorstation en batterij
     const sx = links ? 1.9 : .1;
-    doos((P.sub.x + sx) * T, (P.sub.y + .1) * T, T, .8 * T, '#A9A69C', '#6E6B63', false, false, true);
-    for (let i = 0; i < b.bat; i++) doos((P.sub.x + (links ? .1 : 1.2) + (i % 3) * .58) * T, (P.sub.y + .1 + Math.floor(i / 3) * .62) * T, .5 * T, .5 * T, '#1D9E75', '#0F6E56', false, false, true);
-    for (let i = 0; i < b.h2; i++) { ctx.fillStyle = C('#5DCAA5'); ctx.beginPath(); ctx.arc((P.h2.x + .5 + (i % 2)) * T, (P.h2.y + .5 + Math.floor(i / 2)) * T, T * .38, 0, 7); ctx.fill(); ctx.fillStyle = C('#1D9E75'); ctx.fillRect((P.h2.x + .12 + (i % 2)) * T, (P.h2.y + .5 + Math.floor(i / 2)) * T, T * .76, T * .3); }
+    { // schakelveld: grind met rijen isolatoren en lijnen
+      const X = (P.sub.x + sx) * T, Y = (P.sub.y + .1) * T, w = T, d = .8 * T;
+      ctx.fillStyle = C('#D3D1C7'); ctx.fillRect(X, Y, w, d);
+      ctx.strokeStyle = C('#5F5E5A'); ctx.lineWidth = Math.max(.7, T * .02);
+      for (let r = 0; r < 3; r++) { ctx.beginPath(); ctx.moveTo(X + w * .12, Y + d * (.2 + r * .3)); ctx.lineTo(X + w * .88, Y + d * (.2 + r * .3)); ctx.stroke(); }
+      ctx.fillStyle = C('#888780');
+      for (let r = 0; r < 3; r++) for (let k = 0; k < 3; k++) { ctx.beginPath(); ctx.arc(X + w * (.2 + k * .3), Y + d * (.2 + r * .3), Math.max(1, T * .05), 0, 7); ctx.fill(); }
+    }
+    for (let i = 0; i < b.bat; i++) {   // batterijcontainers met een donkere rand
+      const X = (P.sub.x + (links ? .1 : 1.2) + (i % 3) * .58) * T, Y = (P.sub.y + .1 + Math.floor(i / 3) * .62) * T, w = .5 * T, d = .5 * T;
+      ctx.fillStyle = C('#4CAF7A'); ctx.fillRect(X, Y, w, d);
+      ctx.fillStyle = C('#2E7D55'); ctx.fillRect(X, Y, w, d * .2);
+    }
+    if (b.h2) {   // waterstof: elektrolyser (hal met groenblauw dak) en ronde tanks
+      const X = P.h2.x * T, Y = P.h2.y * T;
+      ctx.fillStyle = C('#9FE1CB'); ctx.fillRect(X + .1 * T, Y + .1 * T, 1.8 * T, .62 * T);
+      ctx.fillStyle = C('#1D9E75'); ctx.fillRect(X + .1 * T, Y + .1 * T, 1.8 * T, .12 * T);
+      for (let i = 0; i < b.h2; i++) {
+        const tx = X + (.28 + i * .48) * T, ty = Y + 1.35 * T, r = T * .2;
+        ctx.fillStyle = C('#F1EFE8'); ctx.beginPath(); ctx.arc(tx, ty, r, 0, 7); ctx.fill();
+        ctx.strokeStyle = C('#1D9E75'); ctx.lineWidth = Math.max(1, T * .05); ctx.stroke();
+        ctx.fillStyle = C('#5DCAA5'); ctx.beginPath(); ctx.arc(tx, ty, r * .35, 0, 7); ctx.fill();
+      }
+    }
     // kerncentrales
     ['kern1', 'kern2'].forEach((n, i) => {
       const k = b.kern[i]; if (!k) return;
@@ -2477,30 +2603,38 @@ const Kaart = (function () {
         ctx.setLineDash([4, 3]); ctx.strokeStyle = C('#BA7517'); ctx.lineWidth = 1.2; ctx.strokeRect(X + 5, Y + 5, w - 10, h - 10); ctx.setLineDash([]);
         ctx.beginPath(); ctx.moveTo(X + w * .3, Y + h - 6); ctx.lineTo(X + w * .3, Y + 8); ctx.lineTo(X + w * .85, Y + 8); ctx.stroke();
       } else {
-        ctx.fillStyle = C('#C9C5BA'); ctx.fillRect(X + 3, Y + 3, w - 6, h - 6);                                   // terrein
-        ctx.strokeStyle = C('#8A867C'); ctx.lineWidth = 1; ctx.strokeRect(X + 3.5, Y + 3.5, w - 7, h - 7);
-        // reactorgebouw met koepel
-        ctx.fillStyle = C('#7B5BB0'); ctx.beginPath(); ctx.arc(X + w * .32, Y + h * .6, T * .7, Math.PI, 0); ctx.fill();
-        ctx.fillRect(X + w * .32 - T * .7, Y + h * .6, T * 1.4, T * .5);
-        ctx.strokeStyle = C('#4A3578'); ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(X + w * .32, Y + h * .6, T * .7, Math.PI, 0); ctx.lineTo(X + w * .32 + T * .7, Y + h * .6 + T * .5); ctx.lineTo(X + w * .32 - T * .7, Y + h * .6 + T * .5); ctx.closePath(); ctx.stroke();
-        // koeltoren: donkerder grijs met rand
-        const tx0 = X + w * .6, tx1 = X + w * .93, ty0 = Y + 9, ty1 = Y + h - 7, mid = (tx0 + tx1) / 2, ins = (tx1 - tx0) * .2;
-        ctx.fillStyle = C('#8F8C84'); ctx.beginPath(); ctx.moveTo(tx0, ty1); ctx.quadraticCurveTo(mid - ins * .2, (ty0 + ty1) / 2, tx0 + ins, ty0); ctx.lineTo(tx1 - ins, ty0); ctx.quadraticCurveTo(mid + ins * .2, (ty0 + ty1) / 2, tx1, ty1); ctx.closePath(); ctx.fill();
-        ctx.strokeStyle = C('#4F4D47'); ctx.lineWidth = 1.2; ctx.stroke();
-        ctx.fillStyle = C('#5F5E5A'); ctx.fillRect(tx0 + ins, ty0 - 1, tx1 - tx0 - 2 * ins, 2.5);
-        // waterdamp
-        if (!anim.lichtUit) { ctx.fillStyle = 'rgba(255,255,255,.85)'; for (let j = 0; j < 3; j++) { ctx.beginPath(); ctx.arc(mid + (j - 1) * T * .18, ty0 - T * (.12 + j * .1), T * (.14 + j * .05), 0, 7); ctx.fill(); } }
+        ctx.fillStyle = C('#E3DFD3'); ctx.fillRect(X + 3, Y + 3, w - 6, h - 6);                                   // terrein
+        // reactorgebouw: de koepel van bovenaf
+        const rx2 = X + w * .3, ry2 = Y + h * .34, rr = Math.min(w, h) * .22;
+        ctx.fillStyle = C('#7F77DD'); ctx.beginPath(); ctx.arc(rx2, ry2, rr, 0, 7); ctx.fill();
+        ctx.strokeStyle = C('#534AB7'); ctx.lineWidth = Math.max(1.2, T * .06); ctx.stroke();
+        ctx.fillStyle = C('#AFA9EC'); ctx.beginPath(); ctx.arc(rx2 - rr * .3, ry2 - rr * .3, rr * .3, 0, 7); ctx.fill();
+        // turbinehal
+        ctx.fillStyle = C('#A9A69C'); ctx.fillRect(X + w * .1, Y + h * .66, w * .42, h * .24);
+        ctx.fillStyle = C('#6E6B63'); ctx.fillRect(X + w * .1, Y + h * .66, w * .42, h * .05);
+        // koeltoren van bovenaf: een ring met een donkere opening, en waterdamp
+        const kx = X + w * .73, ky = Y + h * .56, kr = Math.min(w, h) * .23;
+        ctx.fillStyle = C('#B4B2A9'); ctx.beginPath(); ctx.arc(kx, ky, kr, 0, 7); ctx.fill();
+        ctx.strokeStyle = C('#888780'); ctx.lineWidth = Math.max(1, T * .04); ctx.stroke();
+        ctx.fillStyle = C('#5F5E5A'); ctx.beginPath(); ctx.arc(kx, ky, kr * .66, 0, 7); ctx.fill();
+        if (!anim.lichtUit) { ctx.fillStyle = 'rgba(255,255,255,.85)'; for (let j = 0; j < 3; j++) { const k = ((now / 1800) + j / 3) % 1; ctx.globalAlpha = .9 * (1 - k); ctx.beginPath(); ctx.arc(kx + k * kr * .9, ky - k * kr * .5, kr * (.35 + k * .35), 0, 7); ctx.fill(); } ctx.globalAlpha = 1; }
       }
     });
     // boerderijen
     ind.boerderijen.forEach((f, i) => {
       const X = f.x * T, Y = f.y * T;
-      doos(X + T * .06, Y + T * .12, T * .5, T * .76, '#B85C38', '#5F5E5A', false, false);   // schuur
-      doos(X + T * .6, Y + T * .45, T * .34, T * .42, '#F5C4B3', '#7A3B22', false, false);    // woonhuis
-      if (i >= 1 && i <= 4 && (i - 1) < b.mest + b.mestBouw) {
-        ctx.fillStyle = C(i - 1 < b.mest ? '#97C459' : '#D3D1C7');
-        ctx.beginPath(); ctx.arc(X + T * .74, Y + T * .28, T * .2, Math.PI, 0); ctx.fill();
-        ctx.fillRect(X + T * .54, Y + T * .28, T * .4, T * .06);
+      // erf met woonhuis (rood zadeldak), grote schuur (grijs zadeldak, eventueel met zon op stal) en een silo
+      ctx.fillStyle = C('#D8D5CB'); ctx.fillRect(X + T * .03, Y + T * .03, T * .94, T * .94);
+      zadeldak(X + T * .06, Y + T * .08, T * .34, T * .3, '#C2492B', true, 0);
+      const zonStal = ((i * .37 + .11) % 1) < b.zon;
+      zadeldak(X + T * .46, Y + T * .06, T * .48, T * .5, '#888780', true, zonStal ? .8 : 0);
+      ctx.fillStyle = C('#B4B2A9'); ctx.beginPath(); ctx.arc(X + T * .2, Y + T * .66, T * .1, 0, 7); ctx.fill();
+      ctx.strokeStyle = C('#888780'); ctx.lineWidth = Math.max(.8, T * .03); ctx.stroke();
+      if (i >= 1 && i <= 4 && (i - 1) < b.mest + b.mestBouw) {   // mestvergister: groene koepel (in aanbouw grijs)
+        const af = i - 1 < b.mest;
+        ctx.fillStyle = C(af ? '#97C459' : '#D3D1C7'); ctx.beginPath(); ctx.arc(X + T * .66, Y + T * .76, T * .17, 0, 7); ctx.fill();
+        ctx.strokeStyle = C(af ? '#639922' : '#888780'); ctx.lineWidth = Math.max(1, T * .04); ctx.stroke();
+        ctx.fillStyle = C(af ? '#639922' : '#B4B2A9'); ctx.beginPath(); ctx.arc(X + T * .66, Y + T * .76, T * .06, 0, 7); ctx.fill();
       }
     });
     // zonneweide
@@ -2531,16 +2665,16 @@ const Kaart = (function () {
     }
     // station aan het spoor en de kerk in de oude kern
     {
-      const st = P.station, X = st.x * T, Y = st.y * T;
-      ctx.fillStyle = C('#E2DCCD'); ctx.fillRect(X + 1, Y + 1, T - 2, T - 2);                 // stationsplein
-      ctx.fillStyle = C('#C9C3B5'); ctx.fillRect(X + T * .05, Y, T * .9, T * .2);            // perron langs het spoor
-      ctx.fillStyle = C('#B5523B'); ctx.fillRect(X + T * .15, Y + T * .3, T * .7, T * .5);   // stationsgebouw
-      ctx.fillStyle = C('#7A3426'); ctx.fillRect(X + T * .15, Y + T * .3, T * .7, T * .1);
-      if (licht) { ctx.fillStyle = 'rgba(250,199,117,' + anim.donker + ')'; ctx.fillRect(X + T * .3, Y + T * .55, T * .4, T * .12); }
+      // direct onder de rails: perron, dan het stationsgebouw, met een klein plein eromheen
+      const st = P.station, X = st.x * T, Y = (ind.spoorY(st.x + .5) + .14) * T;
+      ctx.fillStyle = C('#E2DCCD'); ctx.fillRect(X + T * .02, Y, T * .96, T * .74);             // stationsplein
+      ctx.fillStyle = C('#C9C3B5'); ctx.fillRect(X + T * .02, Y, T * .96, T * .16);             // perron langs het spoor
+      zadeldak(X + T * .15, Y + T * .2, T * .7, T * .46, '#B5523B', true, 0);                  // stationsgebouw
+      if (licht) { ctx.fillStyle = 'rgba(250,199,117,' + anim.donker + ')'; ctx.fillRect(X + T * .3, Y + T * .45, T * .4, T * .12); }
       const k = P.kerk, KX = k.x * T, KY = k.y * T;
       ctx.fillStyle = C('#ECEBE2'); ctx.fillRect(KX + T * .07, KY + T * .07, T * .86, T * .86);   // kerkplein binnen de straatjes, zodat de wegen eromheen doorlopen
-      ctx.fillStyle = C('#6E6A62'); ctx.fillRect(KX + T * .38, KY + T * .28, T * .24, T * .56);  // schip
-      ctx.fillRect(KX + T * .26, KY + T * .46, T * .48, T * .15);                                 // dwarsschip
+      zadeldak(KX + T * .37, KY + T * .28, T * .26, T * .58, '#7A766D', false, 0);              // schip
+      zadeldak(KX + T * .24, KY + T * .45, T * .52, T * .17, '#7A766D', true, 0);               // dwarsschip
       ctx.fillStyle = C('#4F4B44'); ctx.fillRect(KX + T * .41, KY + T * .14, T * .18, T * .18); // toren
       ctx.fillStyle = C('#C9A227'); ctx.beginPath(); ctx.arc(KX + T * .5, KY + T * .23, T * .04, 0, 7); ctx.fill();   // haan
     }
@@ -3765,13 +3899,17 @@ const Vragen = (function () {
     }
     return true;
   }
-  function kaartUp(e) { vingers.delete(e.pointerId); if (!vingers.size) $('grootcv').classList.remove('sleept'); }
+  function kaartUp(e) {
+    // tikken (zonder slepen) op een telefoon of tablet: laat zien wat daar staat
+    if (e.type === 'pointerup' && e.pointerType && e.pointerType !== 'mouse' && vingers.size === 1 && sleep && !sleep.bewogen) kaartTip(e, 'groot', true);
+    vingers.delete(e.pointerId); if (!vingers.size) $('grootcv').classList.remove('sleept');
+  }
 
   // label bij wat er op de kaart staat
   const kaartGeo = {};
-  function kaartTip(e, welke) {
+  function kaartTip(e, welke, tik) {
     const tip = $('tipklein');
-    if (e.pointerType && e.pointerType !== 'mouse') { tip.hidden = true; return; }
+    if (!tik && e.pointerType && e.pointerType !== 'mouse') { tip.hidden = true; return; }
     const g = kaartGeo[welke], cv = $(welke === 'groot' ? 'grootcv' : 'kaartcv');
     if (!g || !s) return;
     const r = cv.getBoundingClientRect();
@@ -4184,7 +4322,8 @@ const Vragen = (function () {
     const kaart = groot.type === 'kaart';
     $('groot-dagen').hidden = kaart;
     $('zoomknoppen').hidden = !kaart; $('grootcv').classList.toggle('kaartmodus', kaart);
-    $('groot-leg').innerHTML = kaart ? legendaKaart() : $('leg-dagen').innerHTML;
+    // op de kaart geen legenda: wijs (of tik) een gebouw aan en je ziet wat het is
+    $('groot-leg').innerHTML = kaart ? '<span class="klein">Wijs of tik een gebouw aan om te zien wat het is.</span>' : $('leg-dagen').innerHTML;
     if (kaart) {
       $('groot-titel').textContent = `${GEM()} in ${s.jaar}`;
       $('groot-sub').textContent = `${f(s.hh, 0)} huishoudens`;
@@ -4543,7 +4682,10 @@ const Vragen = (function () {
     gs.forEach((g, i) => i ? B2.c.lineTo(B2.X(i), B2.Y(E.P.co2Max * g.grens / 1000)) : B2.c.moveTo(B2.X(i), B2.Y(E.P.co2Max * g.grens / 1000))); B2.c.stroke(); B2.c.setLineDash([]);
   }
 
-  function toonUitleg() { $('uitleg').hidden = false; }
+  function toonUitleg() {   // altijd bovenaan beginnen, met 'Over deze app' dicht
+    $('over').open = false; $('uitleg').hidden = false;
+    const pn = document.querySelector('#uitleg .paneel'); if (pn) pn.scrollTop = 0; $('uitleg').scrollTop = 0;
+  }
   function sluitUitleg() { $('uitleg').hidden = true; }
 
   // ---------- opstarten ----------
@@ -4605,7 +4747,7 @@ const Vragen = (function () {
       const k = e.target.closest('button'); if (!k) return;
       if (k.dataset.zoom === 'in') zoomKaart(1.6); else if (k.dataset.zoom === 'uit') zoomKaart(1 / 1.6); else kaartZoom = { z: 1, fx: 0, fy: 0 };
     });
-    $('grootcv').addEventListener('pointerleave', () => { $('groot-tip').hidden = true; $('tipklein').hidden = true; if (grootUur !== null) { grootUur = null; tekenGroot(); } });
+    $('grootcv').addEventListener('pointerleave', e => { $('groot-tip').hidden = true; if (!(groot && groot.type === 'kaart' && e.pointerType && e.pointerType !== 'mouse')) $('tipklein').hidden = true; if (grootUur !== null) { grootUur = null; tekenGroot(); } });
     window.addEventListener('resize', () => { if (groot) tekenGroot(); });
     $('wk-dagen').addEventListener('click', () => zetWeergave('dagen'));
     document.addEventListener('keydown', e => {
