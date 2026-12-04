@@ -2248,7 +2248,15 @@ const Kaart = (function () {
     { for (let y = 0; y < H; y += .05) if (ind.afstVaart(ind.wegX(y), y) < .1) { brugOp(ind.wegX(y), y, ctx.lineWidth); break; } }
     // de oude kern: een kruis van straten met de kerk
     ctx.strokeStyle = C('#B4B2A9'); ctx.lineWidth = Math.max(1.5, T * .1);
-    ctx.beginPath(); ctx.moveTo(ind.wegX(cy) * T, cy * T); ctx.lineTo(W * T, cy * T); ctx.moveTo(cx * T, ind.spoorY(cx) * T); ctx.lineTo(cx * T, ind.wegY(cx) * T); ctx.stroke();
+    // de noord-zuidstraat begint bij de bovenste huizen langs de straat (groeit de stad over het spoor, dan loopt hij door met een overweg)
+    let kernTop = cy;
+    for (let y = cy - 1; y >= 0; y--) {
+      if (isB(cx - 1, y) || isB(cx, y)) kernTop = y;
+      else if ((ind.grid[K(cx, y)] === 'spoor' || ind.grid[K(cx - 1, y)] === 'spoor') && y > 0) continue;   // over het spoor heen kijken
+      else break;
+    }
+    const kernOverweg = kernTop < ind.spoorY(cx);
+    ctx.beginPath(); ctx.moveTo(ind.wegX(cy) * T, cy * T); ctx.lineTo(W * T, cy * T); ctx.moveTo(cx * T, kernTop * T); ctx.lineTo(cx * T, ind.wegY(cx) * T); ctx.stroke();
     { const yb = vaartYbij(cx); if (yb !== null && yb > cy && yb < ind.ry) brugOp(cx, yb, ctx.lineWidth); }
     { for (let x = cx; x < W; x += .05) if (ind.afstVaart(x, cy) < .1) { brugH(x, cy, ctx.lineWidth); break; } }
     // spoorlijn: rails met dwarsliggers, bijna horizontaal
@@ -2258,6 +2266,18 @@ const Kaart = (function () {
       ctx.strokeStyle = C('#5F5A52'); ctx.lineWidth = Math.max(1, T * .035);
       for (const d of [-.06, .06]) { ctx.beginPath(); ctx.moveTo(0, (ind.spoorY(0) + d) * T); ctx.lineTo(W * T, (ind.spoorY(W) + d) * T); ctx.stroke(); }
     }
+    // overweg: rood-witte slagbomen aan weerszijden van het spoor
+    const overweg = x => {
+      const ys = ind.spoorY(x), half = T * .2, lw = Math.max(1.4, T * .05);
+      for (const d of [-.26, .26]) {
+        const yy = (ys + d) * T;
+        ctx.lineCap = 'butt'; ctx.lineWidth = lw; ctx.setLineDash([]);
+        ctx.strokeStyle = C('#FFFFFF'); ctx.beginPath(); ctx.moveTo(x * T - half, yy); ctx.lineTo(x * T + half, yy); ctx.stroke();
+        ctx.strokeStyle = C('#C8382C'); ctx.setLineDash([Math.max(2, T * .07), Math.max(2, T * .07)]); ctx.beginPath(); ctx.moveTo(x * T - half, yy); ctx.lineTo(x * T + half, yy); ctx.stroke(); ctx.setLineDash([]);
+      }
+    };
+    const overwegen = [ind.wegX(ind.spoorY(rx))];
+    if (kernOverweg) overwegen.push(cx);
     // wijkwegen: rechte wegen door de bebouwing, een paar rijen en kolommen van de hoofdwegen af
     ctx.lineWidth = Math.max(1.1, T * .08); ctx.strokeStyle = C('#BEBBB1');
     for (const yy of [cy - 4, cy + 7]) {
@@ -2279,9 +2299,13 @@ const Kaart = (function () {
     // toegangswegen naar losse wijken en boerderijen
     ctx.strokeStyle = C('#C9C6BB'); ctx.lineWidth = Math.max(1, T * .07); ctx.lineCap = 'butt';
     for (const [x0, y0, x1, y1] of toegangswegen(ind, b.vakken)) {
+      // loopt de kernstraat al over het spoor, dan is een tweede weg vlak ernaast overbodig
+      if (kernOverweg && x0 === x1 && Math.abs(x0 - cx) <= 1 && (ind.spoorY(x0) - y0) * (ind.spoorY(x0) - y1) < 0) continue;
       ctx.beginPath(); ctx.moveTo(x0 * T, y0 * T); ctx.lineTo(x1 * T, y1 * T); ctx.stroke();
       if (x0 === x1) { const yb = vaartYbij(x0); if (yb !== null && (yb - y0) * (yb - y1) < 0) { const lw = ctx.lineWidth, st = ctx.strokeStyle; brugOp(x0, yb, lw); ctx.lineWidth = lw; ctx.strokeStyle = st; } }
+      if (x0 === x1 && (ind.spoorY(x0) - y0) * (ind.spoorY(x0) - y1) < 0) overwegen.push(x0);
     }
+    for (const x of overwegen) overweg(x);
     // straatjes
     ctx.lineWidth = Math.max(.8, T * .055); ctx.strokeStyle = C('#D3D1C7');
     for (let i = 0; i < b.vakken; i++) {
