@@ -2,7 +2,7 @@
 
 **Hoe lang houd jij het licht aan?**
 
-Black-out is een serious game over de energietransitie en de balans op het stroomnet. Je bent wethouder Energie van een gemeente die elk jaar groeit. De vraag naar energie groeit mee, maar ruimte, geld, het stroomnet en de CO₂-ruimte niet. Vroeg of laat gaat het mis: dat is de bedoeling. Je score is het aantal jaren dat je het volhoudt. Wie het heel goed doet, haalt na 52 jaar zijn pensioen.
+Black-out is een serious game over de energietransitie en de balans op het stroomnet. Je bent wethouder Energie van een gemeente die elk jaar groeit. De vraag naar energie groeit mee, maar ruimte, geld, het stroomnet en de CO₂-ruimte niet. Je score is het aantal jaren dat je het volhoudt. 
 
 **Speel online:** https://koetsenruijter.github.io/black-out/
 
@@ -43,7 +43,6 @@ De gemeente groeit in het spel steeds sneller, zodat het altijd een keer misgaat
 - Wind op zee: Danish Energy Agency (2025). *Technology Catalogue: offshore wind.* https://ens.dk/media/6379/download
 
 **Overig**
-- Henk Wessel, wethouder in Elburg: Binnenlands Bestuur. *'Het rijk laat ons te vaak in de steek'.* https://www.binnenlandsbestuur.nl/bestuur-en-organisatie/bestuurlijke-organisatie/het-rijk-laat-ons-te-vaak-in-de-steek
 - Overige kengetallen (verbruik per huishouden, rendementen, vollasturen, opbrengst van zon en wind) zijn afgeronde standaardwaarden, bewust vereenvoudigd.
 
 ## Maker en feedback
