@@ -8,7 +8,7 @@ Black-out is een serious game over de energietransitie en de balans op het stroo
 
 ## Voor wie
 
-Natuurkunde, 4 havo, één les van 50 minuten: 5 minuten uitleg, 25 minuten spelen (2 à 3 rondes), 15 minuten nabespreken en een exit-ticket. Het spel past bij het subdomein Energievoorziening uit het conceptexamenprogramma havo.
+Natuurkunde, 4 havo, één les van 50 minuten: 5 minuten uitleg, 25 minuten spelen (1 à 2 rondes), 15 minuten nabespreken en een exit-ticket. Het spel past bij het subdomein Energievoorziening uit het conceptexamenprogramma havo.
 
 ## Zo speel je
 
@@ -25,12 +25,27 @@ Eén beurt is één jaar, vanaf 2026.
 
 De routes in het spel volgen de toekomstscenario's van de netbeheerders voor een klimaatneutraal Nederland in 2050 (II3050): veel wind op zee, inkoop uit Europa (stroom en groene waterstof), of zelf en lokaal opwekken met onder meer warmtenetten. Een kerncentrale kan ook, maar is duur en traag. De getallen zijn vereenvoudigd, maar wel realistisch van grootte.
 
-De gemeente groeit in het spel steeds sneller, zodat het altijd een keer misgaat. Het CBS verwacht juist dat de groei afvlakt. Mooie vraag voor de nabespreking: wat als de groei stopt?
+De gemeente groeit in het spel steeds sneller, zodat het altijd een keer misgaat. Het CBS verwacht juist dat de groei afvlakt.
 
-## Privacy
+## Bronnen
 
-Het spel is één HTML-bestand en werkt ook offline. Er worden geen gegevens verstuurd; je beste score blijft alleen in je eigen browser.
+**Scenario's en bevolking**
+- Netbeheer Nederland (2023). *Integrale Infrastructuurverkenning 2030–2050 (II3050), editie 2: conclusies.* https://www.netbeheernederland.nl/sites/default/files/2023-12/conclusies_20231109_0.pdf
+- CBS (2025). *Kernprognose 2025–2070: 20,6 miljoen inwoners verwacht in 2070.* https://www.cbs.nl/nl-nl/longread/statistische-trends/2025/kernprognose-2025-2070-20-6-miljoen-inwoners-verwacht-in-2070
+
+**Bouwkosten**
+- Kerncentrale: Asuega-Souza, A. (2022). *Techno-economic analysis of advanced small modular nuclear reactors.* Colorado State University. https://mountainscholar.org/bitstream/10217/235634/1/AsuegaSouza_colostate_0053N_17378.pdf
+- Kerncentrale: Mondaq (2025). *The economics of small modular reactors: a primer for investors and policymakers.* https://www.mondaq.com/the-economics-of-small-modular-reactors-a-primer-for-investors-and-policymakers/1849844
+- Gascentrale: Bloomberg (2026). *Cost to build a natural gas-fired power plant surges 66%, BNEF says.* https://www.bloomberg.com/news/articles/2026-04-23/cost-to-build-natural-gas-fired-power-plant-surges-66-bnef-says
+- Gascentrale: Thunder Said Energy. *Gas to power: project economics.* https://thundersaidenergy.com/?p=4701
+- Elektrolyser: European Hydrogen Observatory. *Electrolyser cost.* https://observatory.clean-hydrogen.europa.eu/hydrogen-landscape/production-trade-and-cost/electrolyser-cost
+- Elektrolyser: pv magazine (2026). *Nel ASA launches new pressurized alkaline electrolyzer.* https://www.pv-magazine.com/2026/05/08/the-hydrogen-stream-nel-asa-launches-new-pressurized-alkaline-electrolyzer/
+- Wind op zee: Danish Energy Agency (2025). *Technology Catalogue: offshore wind.* https://ens.dk/media/6379/download
+
+**Overig**
+- Henk Wessel, wethouder in Elburg: Binnenlands Bestuur. *'Het rijk laat ons te vaak in de steek'.* https://www.binnenlandsbestuur.nl/bestuur-en-organisatie/bestuurlijke-organisatie/het-rijk-laat-ons-te-vaak-in-de-steek
+- Overige kengetallen (verbruik per huishouden, rendementen, vollasturen, opbrengst van zon en wind) zijn afgeronde standaardwaarden, bewust vereenvoudigd.
 
 ## Maker en feedback
 
-Gijs Koetsenruijter, natuurkundedocent, gemaakt binnen de Fase van Beproeven. Gemaakt met hulp van Claude. Feedback of een fout gevonden? Maak een issue aan op GitHub.
+Gijs Koetsenruijter, natuurkundedocent, gemaakt binnen de Fase van Beproeven. Gemaakt met hulp van Claude. Feedback of een fout gevonden? Mail naar g.a.koetsenruijter@rvec.nl.
