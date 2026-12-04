@@ -1513,7 +1513,8 @@ const Engine = (function () {
     const bioCap = (c.bio || 0) * (1 - (s.bioUit || 0)) * (hitte ? 0.7 : 1);
     const batP = c.batVerm, batC = c.batCap;
     const gemVraag = vraag.reduce((a, b) => a + b, 0) / 24;
-    const flexP = 0.10 * gemVraag * Math.max(s.vraagAandeel || 0, s.vraagsturing ? 1 : 0), flexC = flexP * 4;
+    // vraag sturen: tot 15 % van de gemiddelde vraag kan tot 6 uur verschuiven (bij 4 rondes)
+    const flexP = 0.15 * gemVraag * Math.max(s.vraagAandeel || 0, s.vraagsturing ? 1 : 0), flexC = flexP * 6;
     let soc = 0.5 * batC, fsoc = 0.5 * flexC;
     // hout sparen voor de piek: verdeel de dagvoorraad over de uren met het grootste tekort (afvlakken van de piek)
     const bioMag = new Array(24).fill(0);
@@ -1723,7 +1724,7 @@ const Engine = (function () {
   function onderhoud(s) {
     const c = s.cap;
     return 0.01 * (c.zon + c.zonWater + (c.zonPark || 0)) + 0.03 * (c.wind + c.windZee) + 0.02 * c.gas
-      + 0.004 * c.batCap + 0.01 * c.batVerm + 0.01 * c.net + 0.02 * (c.elektrolyse + c.h2centrale) + 0.05 * c.import + 0.1 * (c.mest || 0) + 0.03 * (c.bio || 0) + 0.0001 * (c.warmtenet || 0);
+      + 0.004 * c.batCap + 0.01 * c.batVerm + 0.01 * c.net + 0.02 * (c.elektrolyse + c.h2centrale) + 0.10 * c.import + 0.1 * (c.mest || 0) + 0.03 * (c.bio || 0) + 0.0001 * (c.warmtenet || 0);
   }
 
   function oorzaakZin(s, res) {
