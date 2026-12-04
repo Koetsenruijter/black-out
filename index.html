@@ -1922,6 +1922,7 @@ const Kaart = (function () {
     reserveer('gasUit', 21, 0, 1, 2);
     reserveer('bedrijf', cx + 5, ry + 1, 4, 3);                // bedrijventerrein langs de oost-west hoofdweg
     reserveer('dc', cx + 10, ry + 1, 3, 2);
+    reserveer('fab', cx + 10, ry + 3, 3, 1);                   // batterijfabriek: een lange hal onder de datacenters
     reserveer('sub', 13, 0, 3, 2);
     reserveer('h2', 17, 0, 2, 2);
     reserveer('bio', 1, 4, 2, 2);
@@ -2044,7 +2045,7 @@ const Kaart = (function () {
       return hx > p.x + .05 && lx < p.x + p.w - .05 && hy > p.y + .05 && ly < p.y + p.h - .05;
     });
     // nooit door bebouwde terreinen (wel langs een lege plek voor een centrale)
-    const VAST = ['bedrijf', 'bedrijf2', 'dc', 'gas', 'gasUit', 'sub', 'h2', 'station', 'kerk'];
+    const VAST = ['bedrijf', 'bedrijf2', 'dc', 'fab', 'gas', 'gasUit', 'sub', 'h2', 'station', 'kerk'];
     const doorVast = (x0, y0, x1, y1) => VAST.some(n => {
       const p = ind.plekken[n]; if (!p) return false;
       const lx = Math.min(x0, x1), hx = Math.max(x0, x1), ly = Math.min(y0, y1), hy = Math.max(y0, y1);
@@ -2153,6 +2154,7 @@ const Kaart = (function () {
       bedrijfZon: (s.bedrijfZon || 0) > 0,
       bedrijf: Math.min(6, 1 + Math.floor(Math.max(0, s.hh - 20000) / 9000) + extra('Bedrijventerrein')),   // groeit mee met de stad (3 panden per stap; vanaf stap 5 het tweede terrein)
       dc: Math.min(2, extra('Datacenter')),
+      fab: extra('Batterijfabriek') > 0,
     };
   }
 
@@ -2406,6 +2408,16 @@ const Kaart = (function () {
       ctx.fillStyle = anim.lichtUit ? C('#5F5E5A') : '#85B7EB';
       for (let j = 0; j < 2; j++) ctx.fillRect((P.dc.x + .25 + i * 1.5) * T, (P.dc.y + 1.05 + j * .3) * T, T, 2);
     }
+    // batterijfabriek: bestraat terrein met een lange hal; groene band op het dak
+    if (b.fab && P.fab) {
+      const F = P.fab;
+      ctx.fillStyle = C('#B9B6AE'); ctx.fillRect(F.x * T - .3, F.y * T - .3, F.w * T + .6, F.h * T + .6);
+      const X = (F.x + .15) * T, Y = (F.y + .14) * T, w = (F.w - .3) * T, d = .72 * T;
+      ctx.fillStyle = C('#D3D1C7'); ctx.fillRect(X, Y, w, d);
+      ctx.fillStyle = C('#1D9E75'); ctx.fillRect(X, Y + d * .38, w, d * .24);
+      ctx.fillStyle = C('#8C8A82'); for (let k = 1; k < 6; k++) ctx.fillRect(X + w * k / 6 - .5, Y, 1, d);
+      if (licht) { ctx.fillStyle = 'rgba(250,199,117,' + anim.donker + ')'; for (let k = 0; k < 3; k++) ctx.fillRect(X + w * (.12 + k * .3), Y + d * .72, Math.max(2, w * .12), Math.max(2, d * .16)); }
+    }
     // transformatorstation en batterij
     const sx = links ? 1.9 : .1;
     doos((P.sub.x + sx) * T, (P.sub.y + .1) * T, T, .8 * T, '#A9A69C', '#6E6B63', false, false, true);
@@ -2546,6 +2558,7 @@ const Kaart = (function () {
     }
     if (op(P.bio) && (b.bio > 0 || b.bioBouw)) return b.bio > 0 ? `Biomassacentrale · ${r(b.bio)} MW, stookt houtpellets` : 'Biomassacentrale in aanbouw';
     if (bedrijfPanden(ind, b).some(([x, y]) => x === Math.floor(gx) && y === Math.floor(gy))) return b.bedrijfZon ? 'Bedrijventerrein · zonnepanelen op de daken' : 'Bedrijventerrein';
+    if (P.fab && op(P.fab) && b.fab) return 'Batterijfabriek · maakt batterijen, vraagt overdag extra stroom';
     if (op(P.dc) && b.dc) return b.dc > 1 ? `${b.dc} datacenters` : 'Datacenter';
     const contract = b.imp > 0 ? ` · inkoop van buiten de gemeente: ${r(b.imp)} MW` : b.impBouw ? ' · inkoop van buiten de gemeente in onderhandeling' : '';
     if (op(P.sub)) return (b.bat ? `Transformatorstation met batterij · ${r(c.batVerm)} MW, ${r(c.batCap)} MWh` : 'Transformatorstation: hier gaat alles van en naar het landelijke net') + contract;
@@ -3982,8 +3995,8 @@ const Vragen = (function () {
           c.fillStyle = streepKleur(c, d.kleur); blok(u.h, a, b - a);
         }
       }
-      // reserve: licht gekleurd bovenop (wat er nog had gekund)
-      c.globalAlpha = 0.25;
+      // reserve: licht gekleurd bovenop (wat er nog had gekund), in de kleur van de bron
+      c.globalAlpha = 0.38;
       for (const l of lagenVan(u).res) { if (l.v <= 1e-6) continue; c.fillStyle = KLEUR[l.k]; blok(u.h, l.y0, l.v); }
       c.globalAlpha = 1;
       // wat deze keuze toevoegt: omlijnd en gestreept
@@ -4038,6 +4051,13 @@ const Vragen = (function () {
         c.beginPath(); c.moveTo(xm, T); c.lineTo(xm, T + ph); c.stroke(); c.setLineDash([]);
         c.fillStyle = c.strokeStyle; c.textAlign = xm > L + pw * 0.8 ? 'right' : 'left';
         c.fillText(`${m.tekst} (${m.h}u)`, xm + (c.textAlign === 'left' ? 4 : -4), T - 4);
+      }
+      // de dag begint met de lading van de dag ervoor: laat zien waarom de batterij al levert vóór de zon opkomt
+      if (s.cap.batCap > 0 && dag.uren.slice(0, 4).some(u => u.ontlaad > 0.05)) {
+        c.font = '600 12px system-ui, sans-serif'; c.textAlign = 'left'; c.textBaseline = 'top';
+        const tk = pw < 360 ? 'batterij om 0u half vol' : 'batterij om 0u half vol (van gisteren)', tw = c.measureText(tk).width;
+        c.fillStyle = 'rgba(255,255,255,.85)'; c.fillRect(L + 3, T + 3, tw + 8, 17);
+        c.fillStyle = '#2e7d55'; c.fillText(tk, L + 7, T + 5);
       }
     }
     // vraag zonder deze keuze (grijs gestippeld), als die anders is
@@ -4157,12 +4177,12 @@ const Vragen = (function () {
   // legenda met alleen wat er in deze grafiek echt te zien is
   function legendaDag(dag, ymax) {
     const ziet = new Set();
-    let over = false, res = false; const naar = new Set();
+    let over = false, res = false; const naar = new Set(), resK = new Set();
     for (const u of dag.uren) {
       const l = lagenVan(u, flexBron(dag));
       for (const x of l.lagen) if (x.v > 0.05) ziet.add(x.k);
       for (const x of l.over) if (x.v > 0.05) { over = true; for (const d of naarDelen(u, 0)) if (d.v > 0.05) naar.add(d.k); }
-      for (const x of l.res) if (x.v > 0.05) res = true;
+      for (const x of l.res) if (x.v > 0.05) { res = true; resK.add(x.k); }
     }
     const naam = { kern: 'kern', 'flex:kern': 'kern', wind: 'wind', 'flex:wind': 'wind', zon: 'zon', 'flex:zon': 'zon', bat: 'batterij', h2: 'waterstof', bio: 'biomassa', imp: 'inkoop', gas: 'gas', flex: 'vraag verschoven', tekort: 'tekort: te weinig vermogen', cong: 'tekort: net vol (netcongestie)' };
     const bron = flexBron(dag), kruisCss = 'repeating-linear-gradient(45deg,transparent 0 3px,rgba(255,255,255,.95) 3px 4px),repeating-linear-gradient(-45deg,transparent 0 3px,rgba(255,255,255,.95) 3px 4px),';
@@ -4174,7 +4194,7 @@ const Vragen = (function () {
       : `<span><i style="background:${KLEUR[k]}"></i>${naam[k]}</span>`).join('');
     h += '<span><i style="background:#1f2a2e;height:3px"></i>vraag</span>';
     if (over) h += '<span>strepen = overschot, naar:</span>' + NAAR.filter(([k]) => naar.has(k)).map(([, kleur, nm]) => `<span><i style="background:repeating-linear-gradient(135deg,${kleur} 0 2px,#f6f3ec 2px 5px)"></i>${nm.replace('verkocht aan het landelijke net', 'verkocht')}</span>`).join('');
-    if (res) h += '<span><i style="background:#9a8f84;opacity:.35"></i>licht = reserve, niet nodig</span>';
+    if (res) h += `<span><i style="background:linear-gradient(90deg,${[...resK].map((k, i, a) => `${KLEUR[k]} ${i / a.length * 100}% ${(i + 1) / a.length * 100}%`).join(',')});opacity:.45"></i>licht = reserve in de kleur van de bron, niet nodig</span>`;
     h += '<span><i style="background:none;border-top:2px dashed #1f7a7a;height:0"></i>maximaal mogelijk</span>';
     if (s.cap.net <= ymax) h += '<span><i style="background:none;border-top:2px dotted #b23a3a;height:0"></i>grens van het net</span>';
     return h;
