@@ -214,7 +214,7 @@ details.how li { margin-bottom: 6px; }
 .dag .dagnaam, .dag .dagsub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* vergroot venster */
-canvas.klikbaar, #kaartcv { cursor: zoom-in; }
+canvas.klikbaar { cursor: zoom-in; }
 .legenda .hint { color: var(--accent2); font-weight: 600; }
 .groot-paneel { background: var(--kaart); border-radius: 18px; padding: 16px 20px; width: min(1200px, 100%); display: flex; flex-direction: column; gap: 10px; }
 .groot-kop { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
@@ -565,8 +565,7 @@ details.how.over a { color: var(--accent2); overflow-wrap: anywhere; }
 .zoomknoppen { position: absolute; right: 10px; bottom: 10px; display: flex; flex-direction: column; gap: 6px; }
 .zoomknoppen button { width: 36px; height: 36px; border-radius: 8px; border: 1px solid #d6d3c8; background: rgba(255,255,255,.94); font: 600 20px/1 system-ui, sans-serif; color: #2C2C2A; cursor: pointer; display: grid; place-items: center; padding: 0; }
 .zoomknoppen button:hover { background: #fff; border-color: #1D9E75; }
-#grootcv.kaartmodus { cursor: grab; touch-action: none; }
-#grootcv.kaartmodus.sleept { cursor: grabbing; }
+#grootcv.kaartmodus { cursor: default; touch-action: manipulation; }
 
 .jk-jaar { color: var(--zacht, #6b6a64); font-weight: 400; }
 .bv-klaar.vol { color: var(--zacht); font-weight: 500; }
@@ -1926,6 +1925,9 @@ function puntOp(L, s) {   // punt en richting op afstand s langs een lijn
   for (let i = 1; i < L.length; i++) { const a = L[i - 1], b = L[i], l = hyp(b[0] - a[0], b[1] - a[1]); if (s <= l) { const t = s / l; return { x: a[0] + t * (b[0] - a[0]), y: a[1] + t * (b[1] - a[1]), tx: (b[0] - a[0]) / l, ty: (b[1] - a[1]) / l }; } s -= l; }
   return null;
 }
+function verschuif(L, d) {   // lijn evenwijdig verschuiven (links van de looprichting is positief)
+  return L.map((p, i) => { const a = L[Math.max(0, i - 1)], b = L[Math.min(L.length - 1, i + 1)], l = hyp(b[0] - a[0], b[1] - a[1]) || 1; return [p[0] + (b[1] - a[1]) / l * d, p[1] - (b[0] - a[0]) / l * d]; });
+}
 const lengte = L => { let s = 0; for (let i = 1; i < L.length; i++) s += hyp(L[i][0] - L[i - 1][0], L[i][1] - L[i - 1][1]); return s; };
 
 // ---------- groei: huishoudens per jaar (zoals in het spel, zonder bijzonderheden) ----------
@@ -2130,14 +2132,49 @@ function maakWereld(seed) {
   W.celBij = celBij;
   maakLand(W, seed, L);
   vormZonneparken(W, seed);
-  // het transformatorstation: aan de rand van de stad van 2026, aan de oostkant (weg van de snelweg), niet op een weg, spoor of water
-  { let best = null;
-    for (let a = -1.3; a <= 1.31; a += .13) { const ux = Math.cos(a), uy = Math.sin(a); let t0 = 0;
-      for (let t = 300; t < 3000; t += 20) { const c = W.celBij(ux * t, uy * t); if (!(c.thr <= 20000)) break; t0 = t; }
-      const x = ux * t0 * .85, y = uy * t0 * .85, vrij = [W.rivier, W.spoor, ...W.wegen].every(l => dLijn(x, y, l) > 220);
-      if (vrij && t0 > 600 && (!best || Math.abs(a - .35) < Math.abs(best.a - .35))) best = { a, x, y }; }
-    W.subPlek = best || null; }
+  // de hoogspanningslijn loopt evenwijdig aan de zuidstraat, aan de oostkant; het transformatorstation schuift mee met de stad (zie plekken)
+  W.hsLijn = verschuif(W.wegen[1], 200);
+  maakDorpjes(W, seed);
   return W;
+}
+
+// ---------- een paar dorpjes in het buitengebied, op een kruising van een hoofdweg en een landweg ----------
+function maakDorpjes(W, seed) {
+  const r = mulberry32(seed * 977 + 31), rr = (a, b) => a + (b - a) * r();
+  const VOOR = ['Ees', 'Elder', 'Holt', 'Ruiten', 'Brink', 'Kamper', 'Noorder', 'Zuider', 'Achter', 'Oude', 'Nieuwe', 'Hees', 'Gees', 'Linder'], NA = ['haar', 'loo', 'wijk', 'brugge', 'dijk', 'veen', 'hoeve', 'schoot', 'berg', 'horn'];
+  const bezet = new Set(W.wijken.map(w => w.naam));
+  const lijnen = [W.snelweg, W.rivier, W.spoor, W.plas, W.hsLijn], afst = [450, 320, 260, 500, 320];
+  const kand = [];
+  for (const L of W.landwegen) { const p = L[0], d = hyp(p[0], p[1]);
+    if (d < 2600 || d > 7000) continue;
+    const hw = W.wegen.findIndex(w => dLijn(p[0], p[1], w) < 8);   // waar een landweg op een andere weg uitkomt; op een hoofdweg heeft de voorkeur
+    const c = W.celBij(p[0], p[1]); if (c.thr <= 160000 || c.res || W.cellen.some(e => e.thr <= 110000 && hyp(e.x - p[0], e.y - p[1]) < 800)) continue;   // ook later niet tegen de stad aan
+    if (lijnen.some((l, i) => dLijn(p[0], p[1], l) < afst[i])) continue;
+    if (W.wind.some(w => hyp(w.x - p[0], w.y - p[1]) < 450) || W.zon.some(z => hyp(z.mx - p[0], z.my - p[1]) < 750) || W.groengas.some(e => hyp(e.x - p[0], e.y - p[1]) < 450)) continue;
+    if ([W.kern, W.kern2].some(k => k && hyp(k.x - p[0], k.y - p[1]) < 900)) continue;
+    const ouder = hw >= 0 ? W.wegen[hw] : W.landwegen.filter(l => l !== L).sort((x, y) => dLijn(p[0], p[1], x) - dLijn(p[0], p[1], y))[0];
+    kand.push({ p, w: ouder, a: Math.atan2(p[1], p[0]), u: r() + (hw >= 0 ? 0 : .6) });
+  }
+  kand.sort((a, b) => a.u - b.u);
+  W.dorpjes = [];
+  for (const k of kand) { if (W.dorpjes.length >= 3) break;
+    if (W.dorpjes.some(d => hyp(d.x - k.p[0], d.y - k.p[1]) < 2600 || Math.abs(Math.atan2(Math.sin(d.a - k.a), Math.cos(d.a - k.a))) < 1)) continue;
+    // de richting van de hoofdweg ter plekke
+    let bi = 1, bm = Infinity; for (let i = 1; i < k.w.length; i++) { const d = dSeg(k.p[0], k.p[1], k.w[i - 1][0], k.w[i - 1][1], k.w[i][0], k.w[i][1]); if (d < bm) { bm = d; bi = i; } }
+    const h = Math.atan2(k.w[bi][1] - k.w[bi - 1][1], k.w[bi][0] - k.w[bi - 1][0]), ux = Math.cos(h), uy = Math.sin(h), vx = -uy, vy = ux;
+    const rx = rr(320, 460), ry = rr(180, 260), om = [];
+    for (let i = 0; i < 10; i++) { const t = i / 10 * 6.283, f = rr(.82, 1.12); om.push([k.p[0] + ux * Math.cos(t) * rx * f + vx * Math.sin(t) * ry * f, k.p[1] + uy * Math.cos(t) * rx * f + vy * Math.sin(t) * ry * f]); }
+    const P = glad(om, true, 4), straten = [];
+    for (let i = 0, n = 2 + Math.floor(r() * 3); i < n; i++) {   // korte straatjes haaks op de hoofdweg, en soms een achterstraatje
+      const t = rr(-rx * .6, rx * .6), z = r() < .5 ? 1 : -1, l = rr(ry * .55, ry * .9), a = [k.p[0] + ux * t, k.p[1] + uy * t], e = [a[0] + vx * z * l, a[1] + vy * z * l];
+      straten.push([a, [(a[0] + e[0]) / 2 + ux * rr(-12, 12), (a[1] + e[1]) / 2 + uy * rr(-12, 12)], e]);
+      if (r() < .5) { const q = rr(60, 130) * (r() < .5 ? -1 : 1); straten.push([e, [e[0] + ux * q, e[1] + uy * q]]); }
+    }
+    let naam = '', v = ''; for (let i = 0; i < 30 && (!naam || bezet.has(naam) || bezet.has(v)); i++) { v = VOOR[Math.floor(r() * VOOR.length)]; naam = v + NA[Math.floor(r() * NA.length)]; }
+    bezet.add(naam); bezet.add(v);   // elk dorpje een ander begin
+    W.dorpjes.push({ x: k.p[0], y: k.p[1], a: k.a, P, straten, naam, hh: Math.round(rr(150, 450) / 50) * 50 });
+  }
+  W.erven = W.erven.filter(e => !W.dorpjes.some(d => binnen(e.x, e.y, d.P)));   // geen losse boerderij midden in een dorp
 }
 
 // ---------- zonneparken: elk park een eigen vorm, met de lange kant langs een weg ----------
@@ -2207,13 +2244,13 @@ function maakLand(W, seed, L) {
   const landwegen = [], erven = [], wachtrij = W.wegen.map((P, i) => ({ P, niveau: 0, id: 1000 + i }));
   let nid = 2000;
   const groei = (start, hoek, lmax, ouder, niveau) => {
-    const eigen = nid++, P = [start], overweg = q() < .4, stap = 120; let p = start, a = hoek, len = 0, eind = 'open';
+    const eigen = nid++, P = [start], overweg = q() < .4, brug = q() < .6, viaduct = q() < .4, stap = 120; let p = start, a = hoek, len = 0, eind = 'open';   // soms over het spoor, de vaart of de snelweg heen
     while (len < lmax) {
       if (q() < .02) a += (q() < .5 ? -1 : 1) * qq(.2, .45); else a += qq(-.006, .006);   // soms een knik
       const n = [p[0] + Math.cos(a) * stap, p[1] + Math.sin(a) * stap];
       if (Math.abs(n[0]) > L || Math.abs(n[1]) > L) { eind = 'rand'; break; }
       const hit = raak(p, n, eigen, len < 1 ? ouder : null);
-      if (hit && !(hit.s.soort === 'spoor' && overweg)) {
+      if (hit && !(hit.s.soort === 'spoor' && overweg) && !(hit.s.id === -2 && brug) && !(hit.s.id === -1 && viaduct)) {
         if (hit.s.soort === 'weg') { P.push(hit.p); eind = 'aan'; break; }
         const t = Math.max(0, hit.t - 50 / stap); P.push([p[0] + (n[0] - p[0]) * t, p[1] + (n[1] - p[1]) * t]); eind = 'dood'; break;
       }
@@ -2309,8 +2346,7 @@ function straten(c, W) {
   else if (st === 'compact') { raster(w.hoek, 72, 100, .06, 0); const ux = Math.cos(w.hoek + .785), uy = Math.sin(w.hoek + .785), vx = -uy, vy = ux, pv = c.x * vx + c.y * vy, pu = c.x * ux + c.y * uy;
     for (let o = Math.floor((pv - R) / 420) * 420; o <= pv + R; o += 420) S.hoofd.push([[ux * (pu - R) + vx * o, uy * (pu - R) + vy * o], [ux * (pu + R) + vx * o, uy * (pu + R) + vy * o]]); }
   else if (st === 'bloemkool') {
-    const L = lus(.55); S.hoofd.push(L); naarRand(L, 99); doodlopend(L, 2, 45, 110, .45);
-    const L2 = lus(.25); S.klein.push(L2); doodlopend(L2, 3, 30, 60, .5);
+    const L = lus(.55); S.hoofd.push(L); naarRand(L, 99); doodlopend(L, 2, 50, 140, .08);
   } else if (st === 'vinex') {
     const L = lus(.68); S.hoofd.push(L); naarRand(L, 99); doodlopend(L, 2, 60, 130, .2);
     const ux = Math.cos(w.hoek), uy = Math.sin(w.hoek), vx = -uy, vy = ux;
@@ -2392,11 +2428,17 @@ function beeld(s) {
 function plekken(W, b) {
   const bed = b.cellen.filter(c => c.type === 'bedrijf'), c0 = bed[0] || b.cellen[0];
   const op = (i, dx, dy) => { const c = bed[Math.min(i, bed.length - 1)] || c0; return { x: c.x + dx, y: c.y + dy }; };
-  // het transformatorstation staat aan de rand van de stad (zie maakWereld)
-  const cb = bed[0] || c0, lc = hyp(cb.x, cb.y) || 1, ox = cb.x / lc, oy = cb.y / lc;
-  const sub = W.subPlek ? { x: W.subPlek.x, y: W.subPlek.y } : { x: cb.x + ox * 150, y: cb.y + oy * 150 }, d = hyp(sub.x, sub.y) || 1;
-  return { gas: op(0, 90, -40), sub, bat: { x: sub.x + 100, y: sub.y + 20 }, h2: op(0, 230, 120), bio: op(1, -110, -90), dc: op(2, 0, 60), fab: op(3, 60, -60),
-    uit: { x: sub.x / d, y: sub.y / d } };   // richting van de hoogspanningslijnen
+  // het transformatorstation: net buiten de zuidrand van de stad, naast de zuidstraat; het schuift mee als de stad groeit
+  if (!W.hsCache || W.hsCache.n !== b.vakken) {
+    const stad = new Set(b.cellen.map(c => c.k)); let s0 = 300;
+    for (let s = 0; s < 9000; s += 40) { const q = puntOp(W.hsLijn, s); if (!q) break; if (stad.has(W.celBij(q.x, q.y).k)) s0 = s; else if (s - s0 > 500) break; }
+    let s1 = s0 + 160; for (let k = 0; k < 20; k++) { const q = puntOp(W.hsLijn, s1); if (!q || (dLijn(q.x, q.y, W.rivier) > 160 && dLijn(q.x, q.y, W.wegen[2]) > 160)) break; s1 += 60; }   // niet op de vaart of de oost-westweg
+    const pad = []; for (let s = s1, tot = lengte(W.hsLijn); s < tot; s += 150) { const q = puntOp(W.hsLijn, s); if (!q) break; pad.push([q.x, q.y]); }
+    W.hsCache = { n: b.vakken, sub: { x: pad[0][0], y: pad[0][1] }, pad };
+  }
+  const sub = W.hsCache.sub, d = hyp(sub.x, sub.y) || 1;
+  return { gas: op(0, 90, -40), sub, bat: { x: sub.x + 100, y: sub.y - 60 }, h2: op(0, 230, 120), bio: op(1, -110, -90), dc: op(2, 0, 60), fab: op(3, 60, -60),
+    pad: W.hsCache.pad, uit: { x: sub.x / d, y: sub.y / d } };
 }
 
 function doelView(W, b) {
@@ -2494,7 +2536,9 @@ function tekenVast(ctx, W, b, s, geo, P, alfa) {
     for (const L of Ls) { const p = L[0]; if (p[0] < zicht.x0 - 6000 || p[0] > zicht.x1 + 6000 || p[1] < zicht.y0 - 6000 || p[1] > zicht.y1 + 6000) continue; L.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); }
     ctx.stroke(); ctx.globalAlpha = 1; };
   bundel(W.kavels, P.kavel, px * .9, kz); bundel(W.sloten, P.sloot, Math.max(5, px), sz);
+  for (const d of W.dorpjes || []) { ctx.fillStyle = P.stad; ctx.strokeStyle = P.stad; ctx.lineWidth = 2 * px; pad(d.P); ctx.fill(); ctx.stroke(); }   // de dorpjes, onder de wegen
   bundel(W.landwegen, P.landweg, Math.max(8, 1.25 * px), 1);
+  for (const d of W.dorpjes || []) { ctx.strokeStyle = P.weg; ctx.lineWidth = Math.max(7, .8 * px); ctx.beginPath(); for (const L of d.straten) L.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); ctx.stroke(); }
   const ek = Math.max(1, 5 * px / 120), detail = 120 / px > 14;   // boerderij: van ver een licht erf, dichtbij huis, schuur en bomen
   for (const e of W.erven) {
     if (e.x < zicht.x0 || e.x > zicht.x1 || e.y < zicht.y0 || e.y > zicht.y1) continue;
@@ -2557,12 +2601,14 @@ function tekenVast(ctx, W, b, s, geo, P, alfa) {
   ctx.strokeStyle = P.snel; ctx.lineWidth = Math.max(30, 4.6 * px); lijn(W.snelweg); ctx.stroke();
   // hoogspanningslijnen van het transformatorstation naar buiten, en de kabel naar wind op zee
   const pl = plekken(W, b), nx = -pl.uit.y, ny = pl.uit.x;
+  const hsLijn = o => verschuif(pl.pad, o);
   for (let i = 0; i < b.net; i++) {
-    const o = (i - (b.net - 1) / 2) * Math.max(25, 3 * px), a = [pl.sub.x + nx * o, pl.sub.y + ny * o], e = [a[0] + pl.uit.x * 16000, a[1] + pl.uit.y * 16000];
-    ctx.strokeStyle = P.mast; ctx.lineWidth = .8 * px; lijn([a, e]); ctx.stroke();
-    ctx.fillStyle = P.mast; if (330 / px > 30) for (let d = 250; d < 16000; d += 330) { const x = a[0] + pl.uit.x * d, y = a[1] + pl.uit.y * d; ctx.beginPath(); ctx.arc(x, y, 1.8 * px, 0, 7); ctx.fill(); }
+    const L = hsLijn((i - (b.net - 1) / 2) * Math.max(25, 3 * px));
+    ctx.strokeStyle = P.mast; ctx.lineWidth = .8 * px; lijn(L); ctx.stroke();
+    ctx.fillStyle = P.mast; for (let d = 0, tot = lengte(L), stap = 330 * Math.max(1, Math.ceil(22 * px / 330)); d < tot; d += stap) {   // masten: altijd zichtbaar, op de kaart minstens 22 pixels uit elkaar
+      const q = puntOp(L, d); if (!q) break; ctx.beginPath(); ctx.arc(q.x, q.y, 1.8 * px, 0, 7); ctx.fill(); }
   }
-  if (b.zee > 0) { const o = (b.net / 2 + 1) * 55, a = [pl.sub.x + nx * o, pl.sub.y + ny * o]; ctx.strokeStyle = P.zeeKabel; ctx.lineWidth = 1.3 * px; ctx.setLineDash([5 * px, 4 * px]); lijn([a, [a[0] + pl.uit.x * 16000, a[1] + pl.uit.y * 16000]]); ctx.stroke(); ctx.setLineDash([]); }
+  if (b.zee > 0) { ctx.strokeStyle = P.zeeKabel; ctx.lineWidth = 1.3 * px; ctx.setLineDash([5 * px, 4 * px]); lijn(hsLijn(-(b.net / 2 + 1) * Math.max(25, 3 * px))); ctx.stroke(); ctx.setLineDash([]); }
   // zonneparken op het land
   for (const zp of b.zon) { const f = Math.sqrt(Math.min(1, zp.mw / 20));   // een kleiner park krimpt naar de weg toe
     ctx.globalAlpha = zp.bouw ? .5 : 1; ctx.fillStyle = P.weide; pad(zp.vorm.map(v => [zp.ax + (v[0] - zp.ax) * f, zp.ay + (v[1] - zp.ay) * f])); ctx.fill(); ctx.globalAlpha = 1; }
@@ -2598,7 +2644,7 @@ function tekenBoven(ctx, W, b, s, geo, anim, donker) {
   if (b.bat || b.batBouw) m.push(['pin', pl.bat, 'bat', b.bat ? `Batterij · ${r(s.cap.batVerm || 0)} MW, ${r(s.cap.batCap || 0)} MWh` : 'Batterij in aanbouw', b.bat ? 1 : .5]);
   if (b.bio > 0 || b.bioBouw) m.push(['pin', pl.bio, 'bio', b.bio > 0 ? `Biomassacentrale · ${r(b.bio)} MW, stookt houtpellets` : 'Biomassacentrale in aanbouw', b.bio > 0 ? 1 : .5]);
   b.kern.forEach((k, i) => { if (k) m.push(['pin', i ? W.kern2 : W.kern, 'kern', k.st === 'kern' ? 'Kerncentrale · 30 MW (levert 27 MW)' : `Kerncentrale in aanbouw · nog ${k.over} jaar`, k.st === 'kern' ? 1 : .5]); });
-  W.groengas.slice(0, Math.min(4, b.mest + b.mestBouw)).forEach((e, i) => m.push(['pin', e, 'blad', i < b.mest ? `Boerderij met mestvergister · groen gas voor de gascentrale${b.mest > 1 ? ` (${b.mest} vergisters in de gemeente)` : ''}` : 'Boerderij · mestvergister in aanbouw', i < b.mest ? 1 : .5]));
+  W.groengas.slice(0, Math.min(4, b.mest + b.mestBouw)).forEach((e, i) => m.push(['ico', e, 'mest', i < b.mest ? `Boerderij met mestvergister · groen gas voor de gascentrale${b.mest > 1 ? ` (${b.mest} vergisters in de gemeente)` : ''}` : 'Boerderij · mestvergister in aanbouw', i < b.mest ? 1 : .5]));
   if (b.dc) m.push(['ico', pl.dc, 'dc', b.dc > 1 ? `${b.dc} datacenters` : 'Datacenter', 1]);
   if (b.fab) m.push(['ico', pl.fab, 'fab', 'Batterijfabriek · maakt batterijen, vraagt overdag extra stroom', 1]);
   const gezet = [];
@@ -2607,20 +2653,21 @@ function tekenBoven(ctx, W, b, s, geo, anim, donker) {
     const hoog = (soort === 'pin' ? 22 : 0) * ms, d = 26 * ms;
     for (let k = 0; k < 6 && gezet.some(g => Math.abs(g[0] - x) < d && Math.abs(g[1] - (y - hoog)) < d); k++) x += d;   // schuif op als er al iets staat
     gezet.push([x, y - hoog]);
-    if (soort === 'pin') pin(ctx, x, y, KL[ic === 'blad' ? 'bio' : ic], ic, a, ms); else rond(ctx, x, y, ic, ms);
+    if (soort === 'pin') pin(ctx, x, y, KL[ic === 'blad' ? 'bio' : ic], ic, a, ms); else { ctx.globalAlpha = a; rond(ctx, x, y, ic, ms); ctx.globalAlpha = 1; }
     hits.push({ x, y: y - hoog, r: (soort === 'pin' ? 14 : 10) * ms, tekst });
   }
   // namen: de gemeente, een paar wijken, de snelweg en twee uitvalswegen
   const nacht = donker > .5;
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   const bezet = gezet.map(g => [g[0], g[1], 28, 30]);
+  for (const t of b.wind) { const [x, y] = scherm(t.x, t.y); bezet.push([x, y, 20 * ts, 20 * ts]); }   // geen naam over een windturbine
   const vrij = (x, y, w, h) => { if (x - w / 2 < 4 || x + w / 2 > bw - 4 || y - h / 2 < 4 || y + h / 2 > bh - 4) return false; if (bezet.some(q => Math.abs(q[0] - x) < (q[2] + w) / 2 + 6 && Math.abs(q[1] - y) < (q[3] + h) / 2 + 4)) return false; bezet.push([x, y, w, h]); return true; };
   const halo = (t, x, y) => { ctx.lineWidth = 3.5; ctx.strokeStyle = nacht ? 'rgba(20,24,28,.85)' : 'rgba(255,255,255,.9)'; ctx.strokeText(t, x, y); ctx.fillText(t, x, y); };
   const groot = bh > 150;
   if (s.naam && s.naam.gemeente) {
     ctx.font = `700 ${groot ? 20 : 15}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`; ctx.fillStyle = nacht ? '#eceff1' : '#202124';
     const [x, y] = scherm(0, 0), nm = s.naam.gemeente, w = ctx.measureText(nm).width;
-    for (const [dx, dy] of [[0, -40], [0, 42], [-w * .6, -40], [w * .6, -40], [0, -80], [0, 80]]) if (vrij(x + dx, y + dy, w, 24)) { halo(nm, x + dx, y + dy); break; }
+    for (const [dx, dy] of [[0, -40], [0, 42], [-w * .6, -40], [w * .6, -40], [0, -80], [0, 80], [w * .6, 42], [-w * .6, 42], [0, -120], [0, 120], [w * .7, 0]]) if (vrij(x + dx, y + dy, w, 24)) { halo(nm, x + dx, y + dy); break; }
   }
   if (groot) {
     ctx.font = '500 10.5px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif'; ctx.fillStyle = nacht ? '#b8bec4' : '#5f6368'; if ('letterSpacing' in ctx) ctx.letterSpacing = '1.4px';
@@ -2630,11 +2677,15 @@ function tekenBoven(ctx, W, b, s, geo, anim, donker) {
     for (const wk of wijken) { if (n >= 5) break; const cs = wk.cellen.filter(c => actief.has(c.k)), mx = cs.reduce((a, c) => a + c.x, 0) / cs.length, my = cs.reduce((a, c) => a + c.y, 0) / cs.length;
       const [x, y] = scherm(mx, my), t = wk.naam.toUpperCase(), w = ctx.measureText(t).width; if (vrij(x, y, w, 14)) { halo(t, x, y); n++; } }
     if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
+    ctx.font = '600 11px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';   // de dorpjes
+    for (const d of W.dorpjes || []) { const [x, y] = scherm(d.x, d.y), w = ctx.measureText(d.naam).width;
+      for (const dy of [-20, 20]) if (x > 30 && x < bw - 30 && vrij(x, y + dy, w, 14)) { halo(d.naam, x, y + dy); break; } }
+    if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
     ctx.font = '700 11px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
     for (let i = 0, tot = lengte(W.snelweg); i < tot; i += 250) { const q = puntOp(W.snelweg, i); if (!q) break; const [x, y] = scherm(q.x, q.y);
-      if (x > 60 && x < bw - 60 && y > 30 && y < bh - 30 && x > bw * .55 && vrij(x, y, 34, 18)) { schild(ctx, x, y, W.anr); break; } }
+      if (x > 40 && x < bw - 40 && y > bh * .1 && y < bh - 30 && vrij(x, y, 34, 18)) { schild(ctx, x, y, W.anr); break; } }   // het eerste vrije stukje vanaf het noorden
     ctx.font = '400 11px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif'; ctx.fillStyle = nacht ? '#b8bec4' : '#5f6368';
-    for (const [k, i0] of [[0, 1500], [2, 0]]) {   // namen bij de noordstraat en de oost-westweg
+    for (const [k, i0] of [[0, 1500]]) {   // alleen een naam bij de noordstraat (bij de oost-westweg werd het te druk)
       for (let i = i0; i < i0 + 30000; i += 200) { const q = puntOp(W.wegen[k], i); if (!q) break;
         const c = W.celBij(q.x, q.y); if ([c, ...c.buren.map(j => W.cellen[j])].some(d => actief.has(d.k))) continue;
         const [x, y] = scherm(q.x, q.y); let a = Math.atan2(q.ty, q.tx); if (a > Math.PI / 2) a -= Math.PI; if (a < -Math.PI / 2) a += Math.PI;
@@ -2655,13 +2706,14 @@ function turbine(ctx, x, y, rot, a, k) {
   ctx.restore();
 }
 function rond(ctx, x, y, ic, k) {   // rond pictogram, zoals het station op een online kaart
-  const kl = { station: '#5f6368', beeld: '#b08d3c', sub: '#6b7280', dc: '#5f5e5a', fab: '#1D9E75' }[ic];
+  const kl = { station: '#5f6368', beeld: '#b08d3c', sub: '#6b7280', dc: '#5f5e5a', fab: '#1D9E75', mest: '#7a5c34' }[ic];
   ctx.save(); ctx.translate(x, y); ctx.scale(k || 1, k || 1);
   ctx.fillStyle = '#fff'; ctx.strokeStyle = kl; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(0, 0, 8.5, 0, 7); ctx.fill(); ctx.stroke();
   ctx.fillStyle = kl; ctx.strokeStyle = kl;
   if (ic === 'station') { ctx.beginPath(); ctx.roundRect(-4, -5, 8, 8, 2); ctx.fill(); ctx.fillStyle = '#fff'; ctx.fillRect(-2.8, -3.6, 5.6, 2.6); ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(-3, 3); ctx.lineTo(-4.5, 5.5); ctx.moveTo(3, 3); ctx.lineTo(4.5, 5.5); ctx.stroke(); }
   else if (ic === 'beeld') { ctx.beginPath(); ctx.arc(0, -4, 1.8, 0, 7); ctx.fill(); ctx.fillRect(-1.6, -2.2, 3.2, 4.6); ctx.fillRect(-3.6, 2.8, 7.2, 2); ctx.lineWidth = 1.1; ctx.beginPath(); ctx.moveTo(1.4, -1.4); ctx.lineTo(3.4, -4.4); ctx.stroke(); }
   else if (ic === 'sub') { ctx.beginPath(); ctx.moveTo(1.5, -6); ctx.lineTo(-3.5, 1); ctx.lineTo(-.2, 1); ctx.lineTo(-1.5, 6); ctx.lineTo(3.5, -1); ctx.lineTo(.2, -1); ctx.closePath(); ctx.fill(); }
+  else if (ic === 'mest') { ctx.beginPath(); ctx.moveTo(-4.5, 4.5); ctx.bezierCurveTo(-5.2, -3, 0, -6, 5.2, -5.2); ctx.bezierCurveTo(5.2, 1, 1.5, 5.2, -4.5, 4.5); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(-3.6, 3.6); ctx.lineTo(3, -3); ctx.stroke(); }
   else if (ic === 'dc') { for (const yy of [-4.5, -1, 2.5]) ctx.fillRect(-4.5, yy, 9, 2.4); }
   else if (ic === 'fab') { ctx.beginPath(); ctx.moveTo(-5, 5); ctx.lineTo(-5, -1); ctx.lineTo(-2, -3.5); ctx.lineTo(-2, -1); ctx.lineTo(1, -3.5); ctx.lineTo(1, -1); ctx.lineTo(4, -3.5); ctx.lineTo(5, -3.5); ctx.lineTo(5, 5); ctx.closePath(); ctx.fill(); }
   ctx.restore();
@@ -2691,15 +2743,10 @@ function watIs(s, x, y, g) {
   }
   const r = v => Math.round(v);
   const pl = plekken(W, b), nx = -pl.uit.y, ny = pl.uit.x;
-  const langs = (a, d) => { const t = (x - a[0]) * pl.uit.x + (y - a[1]) * pl.uit.y; return t > 0 && Math.abs((x - a[0]) * nx + (y - a[1]) * ny) < d; };
-  for (let i = 0; i < b.net; i++) { const o = (i - (b.net - 1) / 2) * Math.max(25, 3 * px); if (langs([pl.sub.x + nx * o, pl.sub.y + ny * o], Math.max(12, 4 * px))) return `Hoogspanningslijn · het net kan ${r(s.cap.net || 0)} MW vervoeren`; }
-  if (b.zee > 0) { const o = (b.net / 2 + 1) * 55; if (langs([pl.sub.x + nx * o, pl.sub.y + ny * o], Math.max(12, 4 * px))) return `Kabel naar wind op zee · ${r(b.zee)} MW`; }
-  if (binnen(x, y, W.plas)) return 'Plas';
-  if (W.opritten.some(L => dLijn(x, y, L) < Math.max(10, 3 * px))) return `Afrit ${W.anr}`;
-  if (dLijn(x, y, W.snelweg) < Math.max(20, 4 * px)) return `Snelweg ${W.anr}`;
-  if (dLijn(x, y, W.spoor) < Math.max(10, 4 * px)) return 'Spoorlijn';
-  for (let k = 0; k < W.wegen.length; k++) if (dLijn(x, y, W.wegen[k]) < Math.max(12, 3 * px)) return k === 0 ? W.wegnamen[0] : k === 2 ? W.wegnamen[1] : 'Hoofdweg';
-  if (dLijn(x, y, W.rivier) < W.rivierB / 2 + 2 * px) return 'Vaart';
+  const hsLijn = o => verschuif(pl.pad, o);
+  for (let i = 0; i < b.net; i++) { const o = (i - (b.net - 1) / 2) * Math.max(25, 3 * px); if (dLijn(x, y, hsLijn(o)) < Math.max(12, 4 * px)) return `Hoogspanningslijn · het net kan ${r(s.cap.net || 0)} MW vervoeren`; }
+  if (b.zee > 0) { if (dLijn(x, y, hsLijn(-(b.net / 2 + 1) * Math.max(25, 3 * px))) < Math.max(12, 4 * px)) return `Kabel naar wind op zee · ${r(b.zee)} MW`; }
+  // wegen, snelweg, spoor, vaart en plas geven geen uitleg: die herken je op de kaart
   if (hyp(x, y) < 480) return 'Oude kern';
   const c = b.cellen.find(v => binnen(x, y, v.P));
   if (c) {
@@ -2708,7 +2755,7 @@ function watIs(s, x, y, g) {
     const hh = Math.round(c.cap / 100) * 100;
     return `${c.wijk.naam} · ±${hh.toLocaleString('nl-NL')} huishoudens${c.u < b.dak ? ' · met zonnepanelen' : ''}${c.thr >= 20000 ? ' · gebouwd tijdens jouw termijn' : ''}`;
   }
-  for (const e of W.erven) if (hyp(e.x - x, e.y - y) < Math.max(70, 6 * px)) return 'Boerderij';
+  for (const d of W.dorpjes || []) if (binnen(x, y, d.P)) return `${d.naam} · ±${d.hh.toLocaleString('nl-NL')} huishoudens`;   // een dorpje telt als wijk van de gemeente
   return null;
 }
 
@@ -3755,7 +3802,8 @@ const Vragen = (function () {
     $('wk-kaart').classList.toggle('aan', kaart);
     $('wk-dagen').classList.toggle('aan', !kaart);
     $('kaartvak').hidden = !kaart; $('dagrij').hidden = kaart;
-    $('hint-dagen').textContent = kaart ? 'Beweeg over de kaart om te zien wat er staat · klik om te vergroten en in te zoomen' : 'Beweeg over een kleur om te zien wat het is · klik om te vergroten';
+    $('hint-dagen').hidden = kaart;
+    $('hint-dagen').textContent = kaart ? '' : 'Beweeg over een kleur om te zien wat het is · klik om te vergroten';
     const { verwacht } = huidigeRes;
     let kop;
     if (kaart) {
@@ -3806,7 +3854,7 @@ const Vragen = (function () {
 
   // ---------- inzoomen op de grote kaart ----------
   let kaartZoom = { z: 1, fx: 0, fy: 0 };
-  const ZOOM_MAX = 5;
+  const ZOOM_MAX = 1;   // inzoomen staat uit: de grote kaart toont altijd de hele gemeente
   // zoom met factor k rond schermpunt (mx, my) in de canvas
   function zoomKaart(k, mx, my) {
     const g = kaartGeo.groot; if (!g) return;
@@ -4273,7 +4321,7 @@ const Vragen = (function () {
     if (!groot) return;
     const kaart = groot.type === 'kaart';
     $('groot-dagen').hidden = kaart;
-    $('zoomknoppen').hidden = !kaart; $('grootcv').classList.toggle('kaartmodus', kaart);
+    $('zoomknoppen').hidden = true; $('grootcv').classList.toggle('kaartmodus', kaart);
     // op de kaart geen legenda: wijs (of tik) een gebouw aan en je ziet wat het is
     $('groot-leg').innerHTML = kaart ? '<span class="klein">Wijs of tik een gebouw aan om te zien wat het is.</span>' : $('leg-dagen').innerHTML;
     if (kaart) {
@@ -4708,9 +4756,11 @@ const Vragen = (function () {
     $('gebeurtenis').addEventListener('click', e => { if (e.target.id === 'gebeurtenis') sluitGebeurtenis(); });
     $('uitleg').addEventListener('click', e => { if (e.target.id === 'uitleg') sluitUitleg(); });
     $('wk-kaart').addEventListener('click', () => zetWeergave('kaart'));
-    $('kaartcv').addEventListener('click', () => { $('tipklein').hidden = true; openGroot({ type: 'kaart' }); });
+    // de kaart opent niet meer groot: aanwijzen (muis) of tikken (telefoon) laat zien wat er staat
+    $('kaartcv').addEventListener('pointerup', e => { if (e.pointerType && e.pointerType !== 'mouse') kaartTip(e, 'klein', true); });
     $('kaartcv').addEventListener('pointermove', e => kaartTip(e, 'klein'));
-    $('kaartcv').addEventListener('pointerleave', () => { $('tipklein').hidden = true; });
+    $('kaartcv').addEventListener('pointerleave', e => { if (!e.pointerType || e.pointerType === 'mouse') $('tipklein').hidden = true; });
+    document.addEventListener('pointerdown', e => { if (e.target !== $('kaartcv') && e.target !== $('grootcv')) $('tipklein').hidden = true; });
     $('groot-sluit').addEventListener('click', sluitGroot);
     $('groot').addEventListener('click', e => { if (e.target.id === 'groot') sluitGroot(); });
     document.querySelectorAll('#groot-dagen button').forEach(b => b.addEventListener('click', () => { groot = { type: 'dag', id: b.dataset.dag, res: groot && groot.res, sub: groot && groot.sub }; grootUur = null; $('groot-tip').hidden = true; tekenGroot(); }));
@@ -4718,17 +4768,6 @@ const Vragen = (function () {
     $('grootcv').addEventListener('pointerdown', e => { if (groot && groot.type === 'kaart') kaartDown(e); else grootTip(e); });
     $('grootcv').addEventListener('pointerup', kaartUp);
     $('grootcv').addEventListener('pointercancel', kaartUp);
-    $('grootcv').addEventListener('wheel', e => {
-      if (!groot || groot.type !== 'kaart') return;
-      e.preventDefault();
-      const r = $('grootcv').getBoundingClientRect();
-      zoomKaart(Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)), e.clientX - r.left, e.clientY - r.top);
-    }, { passive: false });
-    $('grootcv').addEventListener('dblclick', e => {
-      if (!groot || groot.type !== 'kaart') return;
-      const r = $('grootcv').getBoundingClientRect();
-      zoomKaart(2, e.clientX - r.left, e.clientY - r.top);
-    });
     $('zoomknoppen').addEventListener('click', e => {
       const k = e.target.closest('button'); if (!k) return;
       if (k.dataset.zoom === 'in') zoomKaart(1.6); else if (k.dataset.zoom === 'uit') zoomKaart(1 / 1.6); else kaartZoom = { z: 1, fx: 0, fy: 0 };
