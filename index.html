@@ -302,10 +302,11 @@ canvas.klikbaar { cursor: zoom-in; }
 .rapportgrafiek { width: 100%; height: 240px; display: block; }
 .rapportgrafiek.klein { height: 170px; }
 .rapportkolommen { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
-.catrij { display: grid; grid-template-columns: 150px 1fr 64px; gap: 8px; align-items: center; font-size: 13.5px; margin: 5px 0; }
+.catrij { display: grid; grid-template-columns: 150px 1fr 76px; gap: 8px; align-items: center; font-size: 13.5px; margin: 5px 0; }
 .catrij b { text-align: right; }
 .catbalk { height: 10px; background: #eee9df; border-radius: 5px; overflow: hidden; }
-.catbalk i { display: block; height: 100%; }
+.catbalk { display: flex; }
+.catbalk i { display: block; height: 100%; flex: none; }
 .tijdlijn { list-style: none; padding: 0; margin: 0; font-size: 13.5px; max-height: 260px; overflow-y: auto; }
 .tijdlijn li { padding: 4px 0 4px 10px; border-left: 3px solid var(--lijn); margin-bottom: 2px; }
 .tijdlijn li b { display: inline-block; min-width: 40px; }
@@ -315,7 +316,7 @@ canvas.klikbaar { cursor: zoom-in; }
 @media (max-width: 700px) {
   .tegels { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .rapportkolommen { grid-template-columns: 1fr; }
-  .catrij { grid-template-columns: 110px 1fr 56px; }
+  .catrij { grid-template-columns: 110px 1fr 68px; }
 }
 @media print {
   body { background: #fff; }
@@ -1753,6 +1754,15 @@ const Engine = (function () {
     return { zomer: P.gewicht.zomer, winter: P.gewicht.winter - e, windstil: P.gewicht.windstil + e };
   }
 
+  // brandstof en onderhoud per soort (de onderdelen van onderhoud() en geldStroom), voor het eindrapport
+  function draaiKosten(c, g) {
+    return {
+      zon: 0.01 * (c.zon + c.zonWater + (c.zonPark || 0)), wind: 0.03 * (c.wind + c.windZee), kern: g.kernKosten,
+      gas: g.gasKosten + 0.02 * c.gas, bio: g.bioKosten + 0.03 * (c.bio || 0), mest: 0.1 * (c.mest || 0),
+      opslag: 0.004 * c.batCap + 0.01 * c.batVerm + 0.02 * (c.elektrolyse + c.h2centrale), h2imp: g.h2ImpKosten || 0,
+      net: 0.01 * c.net, import: 0.10 * c.import + g.importKosten, besparen: 0.0001 * (c.warmtenet || 0),
+    };
+  }
   function onderhoud(s) {
     const c = s.cap;
     return 0.01 * (c.zon + c.zonWater + (c.zonPark || 0)) + 0.03 * (c.wind + c.windZee) + 0.02 * c.gas
@@ -1815,6 +1825,7 @@ const Engine = (function () {
       cap: Object.assign({}, s.cap), krapVraag: krap.vraag, krapKon: krap.kon,
       // geld dit jaar (de inkomsten volgen uit het verschil in saldo)
       uit: { bouw: s.bouwUitgaven || 0, energie: res.geld.brandstof + res.geld.onderhoud, boete: res.geld.boete, termijnen: s.termijnenDitJaar || 0, spaarpot: s.afgeroomd || 0 },
+      draai: draaiKosten(s.cap, res.geld),
       begin: s.geschiedenis.length ? s.geschiedenis[s.geschiedenis.length - 1].saldo : (s.saldoStart !== undefined ? s.saldoStart : null),
     });
     if (s.ontslag) { /* doorgespeeld na ontslag: niet nog eens naar huis */ }
@@ -2992,7 +3003,7 @@ const Vragen = (function () {
   const ICOON = { bedrijfsdaken: '☀️', kernvertraging: '🏗️', rustig: '🌤️', wp: '🔥', ev: '🚗', wijk: '🏘️', dc: '🖥️', bus: '🚌', bedrijf: '🏭', koud: '❄️', subsidie: '💶', gasprijs: '📈', batprijs: '🔋', zonprijs: '☀️', protest: '📢', zonneweide: '🌾', boerwind: '🚜', storing: '🔧', windstilte: '🌫️', hitte: '🌡️', stikstof: '🚧', wonen: '🏗️', natuur: '🦆', economie: '💼', financien: '🧮' };
   const NAAM = {
     zon: ['Zonnepanelen', 'MWp'], wind: ['Windturbines', 'MW'], gas: ['Gascentrale', 'MW'], kern: ['Kerncentrale', 'MW'], bio: ['Biomassacentrale', 'MW'],
-    zonWater: ['Zonnepark', 'MWp'], zonPark: ['Zonnepark op land', 'MWp'], windZee: ['Wind op zee', 'MW'], elektrolyse: ['Elektrolyser', 'MW'], waterstof: ['Waterstofinstallatie', 'MW'],
+    zonWater: ['Zonnepark', 'MWp'], zonPark: ['Zonnepark', 'MWp'], windZee: ['Wind op zee', 'MW'], elektrolyse: ['Elektrolyser', 'MW'], waterstof: ['Waterstofinstallatie', 'MW'],
     h2centrale: ['Waterstofcentrale', 'MW'], import: ['Inkoop van buiten', 'MW'], net: ['Netverzwaring', 'MW'], bat: ['Batterij', 'MW'], batVerm: ['Batterij', 'MW'], batCap: ['Batterij', 'MWh'],
   };
 
@@ -4443,41 +4454,48 @@ const Vragen = (function () {
 
   // ---------- eindrapport ----------
   const CATEGORIE = [
-    ['Zon en wind', '#f2c14e', ['zon', 'zonPark', 'wind', 'zonWater', 'windZee']],
-    ['Kerncentrale', '#8e6cbf', ['kern']],
-    ['Gascentrale', '#9a8f84', ['gas']],
-    ['Biomassa', '#7a5c34', ['bio']],
-    ['Groen gas van boeren', '#97C459', ['mest']],
-    ['Opslag', '#4caf7a', ['bat', 'batVerm', 'batCap', 'waterstof', 'elektrolyse', 'h2centrale']],
-    ['Net en inkoop', '#1f2a2e', ['net', 'import', 'h2imp']],
-    ['Besparen', '#c98b5a', ['isolatie', 'warmtenet', 'slimApp', 'vraagSturen', 'slimLaden', 'slimWP', 'aansluiting', 'vraagsturing']],
+    ['Zon', '#f2c14e', ['zon', 'zonPark', 'zonWater'], 'zon'],
+    ['Wind', '#5fa8d3', ['wind', 'windZee'], 'wind'],
+    ['Kerncentrale', '#8e6cbf', ['kern'], 'kern'],
+    ['Gascentrale', '#9a8f84', ['gas', 'gasDicht'], 'gas'],
+    ['Biomassa', '#7a5c34', ['bio'], 'bio'],
+    ['Groen gas van boeren', '#97C459', ['mest'], 'mest'],
+    ['Opslag', '#4caf7a', ['bat', 'batVerm', 'batCap', 'waterstof', 'elektrolyse', 'h2centrale', 'gasOmbouw'], 'opslag'],
+    ['Stroom inkopen', '#1f2a2e', ['import'], 'import'],
+    ['Waterstof inkopen', '#3cc6c6', ['h2imp'], 'h2imp'],
+    ['Besparen', '#c98b5a', ['isolatie', 'warmtenet', 'slimApp', 'vraagSturen', 'slimLaden', 'slimWP', 'aansluiting', 'vraagsturing'], 'besparen'],
   ];
   const MIJLPAAL = {
     zon: 'Extra zonnepanelen op daken', wind: 'Eerste nieuwe windturbine', gas: 'Gascentrale uitgebreid', mest: 'Eerste mestvergister',
-    kern: 'Bouw kerncentrale gestart', bio: 'Eerste biomassacentrale', zonPark: 'Eerste zonnepark op land', windZee: 'Eerste wind op zee', batVerm: 'Eerste batterij',
+    kern: 'Bouw kerncentrale gestart', bio: 'Eerste biomassacentrale', zonPark: 'Eerste zonnepark', zonWater: 'Eerste zonnepark',
+    gasOmbouw: 'Gascentrale omgebouwd naar waterstof', gasDicht: 'Deel van de gascentrale gesloten', h2imp: 'Waterstof uit het buitenland geregeld', warmtenet: 'Warmtenet aangelegd', windZee: 'Eerste wind op zee', batVerm: 'Eerste batterij',
     bat: 'Eerste batterij', batCap: 'Eerste batterijcapaciteit', elektrolyse: 'Eerste elektrolyser', h2centrale: 'Eerste waterstofcentrale', waterstof: 'Eerste waterstofinstallatie', slimApp: 'Slimme apparaten ingevoerd', vraagSturen: 'Vraag sturen ingevoerd', net: 'Eerste netverzwaring',
     import: 'Eerste inkoop van buiten de gemeente geregeld', isolatie: 'Isolatieprogramma gestart', slimLaden: 'Slim laden ingevoerd', slimWP: 'Slimme warmtepompen ingevoerd', aansluiting: 'Kleinere aansluiting voor nieuwe huizen ingevoerd', vraagsturing: 'Vraagsturing ingevoerd',
   };
 
   function rapportData() {
     const log = s.logboek || [], keuzes = s.keuzes || [], gs = s.geschiedenis || [];
-    const perCat = CATEGORIE.map(([naam, kleur, ids]) => ({ naam, kleur, bedrag: log.filter(l => ids.includes(l.id)).reduce((a, l) => a + l.kosten, 0) }));
+    const perCat = CATEGORIE.map(([naam, kleur, ids, sl]) => ({ naam, kleur, bedrag: log.filter(l => ids.includes(l.id)).reduce((a, l) => a + l.kosten, 0),
+      draai: gs.reduce((a, g) => a + ((g.draai || {})[sl] || 0), 0) }));   // bedrag = bouwen, draai = brandstof en onderhoud
     for (const k of keuzes) {
       if (!k.ja) continue;
       if (/zonnepanelen/i.test(k.titel)) perCat[0].bedrag += 5;
-      if (/windturbine/i.test(k.titel)) perCat[0].bedrag += 2.6;
+      if (/windturbine/i.test(k.titel)) perCat[1].bedrag += 2.6;
     }
+    const boeteTot = gs.reduce((a, g) => a + ((g.uit || {}).boete || 0), 0);
+    const net = { naam: 'Netverzwaring', kleur: '#6b7280', bedrag: log.filter(l => l.id === 'net').reduce((a, l) => a + l.kosten, 0), draai: gs.reduce((a, g) => a + ((g.draai || {}).net || 0), 0) };   // apart: het net is een voorwaarde voor alles
     const totaal = perCat.reduce((a, c) => a + c.bedrag, 0);
     const tijdlijn = [];
     const eerste = {};
     for (const l of log) {
       if (l.id === 'kern') tijdlijn.push({ jaar: l.jaar, tekst: MIJLPAAL.kern, soort: 'bouw' });
-      else if (!eerste[l.id] && !(l.id === 'batCap' && eerste.batVerm)) { eerste[l.id] = 1; tijdlijn.push({ jaar: l.jaar, tekst: MIJLPAAL[l.id] || l.id, soort: 'bouw' }); }
+      else { const id = l.id === 'zonWater' ? 'zonPark' : l.id;
+        if (!eerste[id] && !(id === 'batCap' && eerste.batVerm)) { eerste[id] = 1; tijdlijn.push({ jaar: l.jaar, tekst: MIJLPAAL[id] || (E.OPTIE[id] && E.OPTIE[id].naam) || id, soort: 'bouw' }); } }
     }
     for (const k of keuzes) tijdlijn.push({ jaar: k.jaar, tekst: `${k.titel}: ${k.keuze}`, soort: 'tl-keuze' });
     for (const g of gs) if (g.blackout) tijdlijn.push({ jaar: g.jaar, tekst: g.oorzaak.replace(/^Black-out /, 'Black-out '), soort: 'blackout' });
     tijdlijn.sort((a, b) => a.jaar - b.jaar || (a.soort === 'blackout') - (b.soort === 'blackout'));
-    return { perCat, totaal, tijdlijn, gs };
+    return { perCat, totaal: totaal + net.bedrag, tijdlijn, gs, boeteTot, net };
   }
 
   function stijlZin(perCat, totaal) {
@@ -4485,13 +4503,13 @@ const Vragen = (function () {
     const top = perCat.slice().sort((a, b) => b.bedrag - a.bedrag)[0];
     const pct = Math.round(top.bedrag / totaal * 100);
     const zinnen = {
-      'Zon en wind': 'Je zette vooral in op zon en wind',
+      'Zon': 'Je zette vooral in op zon', 'Wind': 'Je zette vooral in op wind',
       'Kerncentrale': 'Je zette vooral in op kernenergie',
       'Gascentrale': 'Je leunde vooral op gas',
       'Biomassa': 'Je zette vooral in op biomassa',
       'Groen gas van boeren': 'Je zette vooral in op groen gas van boeren',
       'Opslag': 'Je investeerde vooral in opslag',
-      'Net en inkoop': 'Je investeerde vooral in het net en in inkoop van buiten de gemeente',
+      'Stroom inkopen': 'Je kocht vooral stroom van buiten de gemeente', 'Waterstof inkopen': 'Je kocht vooral waterstof van buiten de gemeente',
       'Besparen': 'Je zette vooral in op besparen',
     };
     return `${zinnen[top.naam]} (${pct} % van je investeringen).`;
@@ -4519,10 +4537,11 @@ const Vragen = (function () {
     const staat = s;
     const n = E.score(s);
     zetBest(n);
-    const { perCat, totaal, tijdlijn, gs } = rapportData();
+    const { perCat, totaal, tijdlijn, gs, boeteTot, net } = rapportData();
+    const alles = totaal + perCat.reduce((a, c) => a + c.draai, 0) + net.draai + boeteTot;
     const laatste = gs[gs.length - 1] || {};
     const nm = naam();
-    const maxCat = Math.max(1, ...perCat.map(c => c.bedrag));
+    const maxCat = Math.max(1, boeteTot, net.bedrag + net.draai, ...perCat.map(c => c.bedrag + c.draai));
     $('einde').innerHTML = `<div class="paneel rapport">
       <button class="sluit" id="einde-sluit" aria-label="Rapport sluiten" title="Sluiten: je kunt het rapport later weer openen"><svg viewBox="0 0 14 14" width="14" height="14" aria-hidden="true"><path d="M2 2 12 12M12 2 2 12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
       <div class="rapportkop">
@@ -4536,7 +4555,7 @@ const Vragen = (function () {
         <div><span>Volgehouden</span><b>${n} jaar</b></div>
         <div><span>Black-outs</span><b>${s.blackouts}</b></div>
         <div><span>Duurzame energie aan het eind</span><b>${duurzaamTekst(laatste.duurzaam || 0)} %</b></div>
-        <div><span>Geïnvesteerd</span><b>€\u00a0${f(totaal, 0)}\u00a0mln</b></div>
+        <div><span>Uitgegeven</span><b>€\u00a0${f(alles, 0)}\u00a0mln</b><span>waarvan €\u00a0${f(totaal, 0)}\u00a0mln bouwen</span></div>
       </div>
       <p class="stijl">${esc(stijlZin(perCat, totaal))}</p>
       <h3>${esc(GEM())} in ${s.jaar}</h3>
@@ -4555,7 +4574,10 @@ const Vragen = (function () {
       <div class="rapportkolommen">
         <div>
           <h3>Waar ging je geld naartoe?</h3>
-          ${perCat.filter(c => c.bedrag > 0).map(c => `<div class="catrij"><span>${c.naam}</span><div class="catbalk"><i style="width:${c.bedrag / maxCat * 100}%;background:${c.kleur}"></i></div><b>€\u00a0${f(c.bedrag, 0)}\u00a0mln</b></div>`).join('') || '<p class="klein">Je hebt niets gebouwd.</p>'}
+          ${[...perCat, net].filter(c => c.bedrag + c.draai >= .5).map(c => `<div class="catrij"><span>${c.naam}</span><div class="catbalk"><i style="width:${c.bedrag / maxCat * 100}%;background:${c.kleur}"></i><i style="width:${c.draai / maxCat * 100}%;background:${c.kleur};opacity:.4"></i></div><b>€\u00a0${f(c.bedrag + c.draai, 0)}\u00a0mln</b></div>`).join('')}
+          ${boeteTot >= .5 ? `<div class="catrij"><span>CO₂-boete</span><div class="catbalk"><i style="width:${boeteTot / maxCat * 100}%;background:#d64545"></i></div><b>€\u00a0${f(boeteTot, 0)}\u00a0mln</b></div>` : ''}
+          <div class="legenda"><span><i style="background:#8a8f93"></i>bouwen</span><span><i style="background:#8a8f93;opacity:.4"></i>brandstof en onderhoud</span></div>
+
         </div>
         <div>
           <h3>Jouw keuzes door de jaren</h3>
