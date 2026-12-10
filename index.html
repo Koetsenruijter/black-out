@@ -1947,8 +1947,9 @@ function hhIn(j) { for (let i = 1; i < HH.length; i++) if (j <= HH[i][0]) { cons
 const START = 2026, EIND = 2090;
 
 // ---------- namen ----------
-const WIJKDELEN = [['Holten', 'Berk', 'Wester', 'Ooster', 'Linde', 'Esse', 'Kin', 'Tras', 'Schoon', 'Venne', 'Akker', 'Wolfs', 'Hooge', 'Brug', 'Stads', 'Marsk', 'Elzen', 'Beuke', 'Rieten', 'Molen', 'Dijk', 'Haver', 'Klaver', 'Heide'],
-  ['broek', 'horst', 'landen', 'hoek', 'veld', 'bos', 'sluis', 'holt', 'weide', 'kamp', 'hagen', 'lanen', 'meer', 'rijk', 'oord', 'velde', 'erven', 'stede']];
+// fantasienamen: bewust geen delen van echte Hoogeveense wijken (Wolfsbos, Kinholt, Trasselt, Schoonvelde, Erflanden, Venesluis …)
+const WIJKDELEN = [['Berk', 'Akker', 'Brug', 'Stads', 'Marsk', 'Elzen', 'Beuke', 'Rieten', 'Molen', 'Haver', 'Klaver', 'Kievits', 'Reiger', 'Wilgen', 'Zwaluw', 'Iepen', 'Hazel', 'Lijster', 'Spreeuw', 'Hoeven'],
+  ['broek', 'horst', 'hoek', 'veld', 'hof', 'gaarde', 'kamp', 'hagen', 'lanen', 'rijk', 'stede', 'pad', 'akker', 'hout']];
 
 // ---------- de wereld maken ----------
 function maakWereld(seed) {
@@ -2152,7 +2153,7 @@ function maakWereld(seed) {
 // ---------- een paar dorpjes in het buitengebied, op een kruising van een hoofdweg en een landweg ----------
 function maakDorpjes(W, seed) {
   const r = mulberry32(seed * 977 + 31), rr = (a, b) => a + (b - a) * r();
-  const VOOR = ['Ees', 'Elder', 'Holt', 'Ruiten', 'Brink', 'Kamper', 'Noorder', 'Zuider', 'Achter', 'Oude', 'Nieuwe', 'Hees', 'Gees', 'Linder'], NA = ['haar', 'loo', 'wijk', 'brugge', 'dijk', 'veen', 'hoeve', 'schoot', 'berg', 'horn'];
+  const VOOR = ['Elder', 'Ruiten', 'Brink', 'Kamper', 'Achter', 'Oude', 'Nieuwe', 'Hazel', 'Kievits', 'Reiger', 'Wilgen', 'Haver', 'Molen', 'Zwaluw'], NA = ['haar', 'loo', 'wijk', 'brugge', 'dijk', 'hoeve', 'schoot', 'horn', 'stee'];   // fantasienamen, geen echte dorpen rond Hoogeveen
   const bezet = new Set(W.wijken.map(w => w.naam));
   const lijnen = [W.snelweg, W.rivier, W.spoor, W.plas, W.hsLijn], afst = [450, 320, 260, 500, 320];
   const kand = [];
@@ -2839,8 +2840,10 @@ const Vragen = (function () {
         uitleg: `η = E_nuttig / E_in, dus E_in = ${E2} / ${f(eta / 100, 2)} = ${sig(a, 2)} GWh. De rest (${sig(a - E2, 2)} GWh) gaat verloren als warmte.`, sc: 2 };
     },
     (r, s, kies) => {
-      const C = s.cap.batCap >= 20 ? s.cap.batCap : kies([20, 40, 60, 80]), P = kies([12, 15, 16, 18, 20, 25]);
-      const a = C / P;
+      let C = s.cap.batCap >= 20 ? s.cap.batCap : kies([30, 45, 60, 75, 90]);
+      let mag = [8, 12, 15, 16, 18, 24, 25, 32, 36, 40, 45, 48, 60, 75].filter(p => C / p > 2.2 && C / p < 10);
+      if (!mag.length) { C = kies([30, 45, 60, 75, 90]); mag = [8, 12, 15, 16, 18, 24, 25].filter(p => C / p > 2.2 && C / p < 10); }
+      const P = kies(mag), a = C / P;   // geen te makkelijk antwoord als 1 of 2 uur
       return { stappen: [st('Energie of vermogen?', 'De capaciteit (MWh) is energie, de vraag (MW) is vermogen.'), st('Energie en vermogen.', `${eq('<i>E</i> = <i>P</i> · <i>t</i>')}`), st('Eenheden.', 'Let op welke eenheid je antwoord krijgt.')], onderwerp: 'Opslag', tekst: `Een batterij heeft een capaciteit van ${f(C, 0)} MWh. Hoeveel uur kan hij een vraag van ${P} MW leveren?`, eenheid: 'uur', antwoord: a,
         sc: N(f(C, 0), P),
         uitleg: `t = E / P = ${f(C, 0)} MWh / ${P} MW = ${sig(a, N(f(C, 0), P))} h. Let op het verschil: MWh is energie (capaciteit), MW is vermogen.` };
@@ -2933,7 +2936,16 @@ const Vragen = (function () {
     const t = s.jaar - E.START;
     const r = E.mulberry32((s.seed * 31 + s.jaar * 7919) >>> 0);
     const bij = BIJ[s.gebeurtenis && s.gebeurtenis.id];
-    const idx = bij ? bij[0][Math.floor(r() * bij[0].length)] : volg[t % volg.length];
+    // elk sjabloon maar één keer per spel, ook niet met andere getallen; de keuze voor dit jaar ligt vast in s.vraag.idx
+    const gehad = s.vragenGehad || (s.vragenGehad = []), ditJaar = s.vraag && s.vraag.jaar === s.jaar ? s.vraag : null;
+    let idx = ditJaar && ditJaar.idx != null ? ditJaar.idx : null;
+    if (idx == null) {
+      const vrijBij = bij ? bij[0].filter(i => !gehad.includes(i)) : [];
+      const rond = volg.slice(t % volg.length).concat(volg.slice(0, t % volg.length)).filter(i => !gehad.includes(i));
+      idx = vrijBij.length ? vrijBij[Math.floor(r() * vrijBij.length)] : rond.length ? rond[0] : volg[t % volg.length];
+      if (bij && !vrijBij.length) r();   // de getallen blijven per jaar hetzelfde
+      if (ditJaar) { ditJaar.idx = idx; if (!gehad.includes(idx)) gehad.push(idx); }
+    }
     const kies = a => a[Math.floor(r() * a.length)];
     const v = Object.assign({ idx, aanleiding: bij ? bij[1] : '' }, SJABLONEN[idx](r, s, kies));
     v.antwoordTekst = v.sc ? sig(v.antwoord, v.sc) : toon(v.antwoord);
