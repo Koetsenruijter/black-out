@@ -207,7 +207,7 @@ details.how li { margin-bottom: 6px; }
 
 /* label bij een kleur */
 .hintregel { font-size: 12px; color: var(--accent2); margin-top: 6px; }
-.tipklein { position: fixed; z-index: 20; background: rgba(31,42,46,.95); color: #fff; border-radius: 8px; padding: 5px 10px; font-size: 13px; pointer-events: none; white-space: nowrap; max-width: min(420px, 92vw); }
+.tipklein { position: fixed; z-index: 20; background: rgba(31,42,46,.95); color: #fff; border-radius: 8px; padding: 5px 10px; font-size: 13px; pointer-events: none; white-space: normal; max-width: min(460px, 92vw); line-height: 1.4; }
 .tipklein:not(:has(i)) { white-space: pre-line; line-height: 1.45; }
 .tipklein i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
 .tipklein span { color: #c9d3d6; }
@@ -2643,8 +2643,8 @@ function tekenBoven(ctx, W, b, s, geo, anim, donker) {
   const r = x => Math.round(x);
   m.push(['ico', W.station, 'station', 'Station', 1]);
   if (b.standbeeld) m.push(['ico', { x: 0, y: 0 }, 'beeld', `Standbeeld voor ${s.naam && s.naam.wethouder ? s.naam.wethouder : 'de wethouder'}, de langstzittende wethouder van Nederland`, 1]);
-  const contract = b.imp > 0 ? ` · inkoop van buiten de gemeente: ${r(b.imp)} MW` : b.impBouw ? ' · inkoop van buiten de gemeente in onderhandeling' : '';
-  m.push(['ico', pl.sub, 'sub', `Transformatorstation: hier gaat alles van en naar het landelijke net · ${r(s.cap.net || 0)} MW${contract}`, 1]);
+  const contract = b.imp > 0 ? ` · inkoop ${r(b.imp)} MW` : b.impBouw ? ' · inkoop in onderhandeling' : '';
+  m.push(['ico', pl.sub, 'sub', `Transformatorstation · ${r(s.cap.net || 0)} MW${contract}`, 1]);
   if (b.gas > 0 || b.gasBouw) {
     const d = [];
     if (b.gas > 0) d.push(`gascentrale ${r(b.gas)} MW${b.gasBouw ? ' (+ uitbreiding in aanbouw)' : ''}`); else d.push('gascentrale in aanbouw');
@@ -2652,11 +2652,11 @@ function tekenBoven(ctx, W, b, s, geo, anim, donker) {
     const t = d.join(' · '); m.push(['pin', pl.gas, 'gas', t.charAt(0).toUpperCase() + t.slice(1), b.gas > 0 ? 1 : .5]);
   }
   if (b.h2 || b.gasOmb || b.h2Bouw || b.gasOmbBouw) { const omb = b.gasOmb;
-    m.push(['pin', pl.h2, 'h2', b.h2 || omb ? `Waterstof · elektrolyser ${r(s.cap.elektrolyse || 0)} MW, centrale ${r(Math.max(0, (s.cap.h2centrale || 0) - omb))} MW${omb ? ` (plus ${r(omb)} MW in de omgebouwde gascentrale)` : ''}${b.gasOmbBouw ? ' · ombouw van de gascentrale bezig' : ''}` : 'Waterstofinstallatie in aanbouw', b.h2 || omb ? 1 : .5]); }
+    m.push(['pin', pl.h2, 'h2', b.h2 || omb ? `Waterstof · elektrolyser ${r(s.cap.elektrolyse || 0)} MW · centrale ${r(s.cap.h2centrale || 0)} MW${b.gasOmbBouw ? ' · ombouw bezig' : ''}` : 'Waterstofinstallatie in aanbouw', b.h2 || omb ? 1 : .5]); }
   if (b.bat || b.batBouw) m.push(['pin', pl.bat, 'bat', b.bat ? `Batterij · ${r(s.cap.batVerm || 0)} MW, ${r(s.cap.batCap || 0)} MWh` : 'Batterij in aanbouw', b.bat ? 1 : .5]);
   if (b.bio > 0 || b.bioBouw) m.push(['pin', pl.bio, 'bio', b.bio > 0 ? `Biomassacentrale · ${r(b.bio)} MW, stookt houtpellets` : 'Biomassacentrale in aanbouw', b.bio > 0 ? 1 : .5]);
   b.kern.forEach((k, i) => { if (k) m.push(['pin', i ? W.kern2 : W.kern, 'kern', k.st === 'kern' ? 'Kerncentrale · 30 MW (levert 27 MW)' : `Kerncentrale in aanbouw · nog ${k.over} jaar`, k.st === 'kern' ? 1 : .5]); });
-  W.groengas.slice(0, Math.min(4, b.mest + b.mestBouw)).forEach((e, i) => m.push(['ico', e, 'mest', i < b.mest ? `Boerderij met mestvergister · groen gas voor de gascentrale${b.mest > 1 ? ` (${b.mest} vergisters in de gemeente)` : ''}` : 'Boerderij · mestvergister in aanbouw', i < b.mest ? 1 : .5]));
+  W.groengas.slice(0, Math.min(4, b.mest + b.mestBouw)).forEach((e, i) => m.push(['ico', e, 'mest', i < b.mest ? 'Mestvergister · groen gas' : 'Mestvergister in aanbouw', i < b.mest ? 1 : .5]));
   if (b.dc) m.push(['ico', pl.dc, 'dc', b.dc > 1 ? `${b.dc} datacenters` : 'Datacenter', 1]);
   if (b.fab) m.push(['ico', pl.fab, 'fab', 'Batterijfabriek · maakt batterijen, vraagt overdag extra stroom', 1]);
   const gezet = [];
@@ -2756,7 +2756,7 @@ function watIs(s, x, y, g) {
   const r = v => Math.round(v);
   const pl = plekken(W, b), nx = -pl.uit.y, ny = pl.uit.x;
   const hsLijn = o => verschuif(pl.pad, o);
-  for (let i = 0; i < b.net; i++) { const o = (i - (b.net - 1) / 2) * Math.max(25, 3 * px); if (dLijn(x, y, hsLijn(o)) < Math.max(12, 4 * px)) return `Hoogspanningslijn · het net kan ${r(s.cap.net || 0)} MW vervoeren`; }
+  for (let i = 0; i < b.net; i++) { const o = (i - (b.net - 1) / 2) * Math.max(25, 3 * px); if (dLijn(x, y, hsLijn(o)) < Math.max(12, 4 * px)) return `Hoogspanningslijn · ${r(s.cap.net || 0)} MW`; }
   if (b.zee > 0) { if (dLijn(x, y, hsLijn(-(b.net / 2 + 1) * Math.max(25, 3 * px))) < Math.max(12, 4 * px)) return `Kabel naar wind op zee · ${r(b.zee)} MW`; }
   // wegen, snelweg, spoor, vaart en plas geven geen uitleg: die herken je op de kaart
   if (hyp(x, y) < 480) return 'Oude kern';
@@ -4070,8 +4070,9 @@ const Vragen = (function () {
     const eersteOver = over.find(l => l.v > 1e-6);
     for (const l of over) if (l.v > 1e-6 && v >= l.y0 && v < l.y0 + l.v) {
       const d = naarDelen(u, eersteOver.y0).find(x => v >= x.y0 && v < x.y0 + x.v);
-      const naar = d ? (d.k === 'weg' && u.kern > 0 ? 'afgeschakeld (de kerncentrale kan niet afschalen)' : d.naam) : 'opslaan, verkopen of afschakelen';
-      return { naam: ['imp', 'gas'].includes(l.k) ? `${LAAGNAAM[l.k]} → batterij: bijladen voor de piek` : `Overschot ${LAAGNAAM[l.k].toLowerCase()} → ${naar}`, w: d && !['imp', 'gas'].includes(l.k) ? d.v : l.v, k: l.k, sleutel: 'o' + l.k };
+      const KORT = { weg: 'Afgeschakeld', exp: 'Verkocht', h2: 'Naar waterstof', bat: 'Naar batterij' };   // kort: de kleur laat al zien waar het overschot vandaan komt
+      const naar = d ? KORT[d.k] || d.naam : 'Overschot';
+      return { naam: ['imp', 'gas'].includes(l.k) ? 'Batterij bijladen' : naar, w: d && !['imp', 'gas'].includes(l.k) ? d.v : l.v, k: l.k, sleutel: 'o' + l.k };
     }
     for (const l of res) if (l.v > 1e-6 && v >= l.y0 && v < l.y0 + l.v) return { naam: `Reserve ${LAAGNAAM[l.k].toLowerCase()} (had gekund, niet nodig)`, w: l.v, k: l.k };
     return null;
@@ -4098,10 +4099,10 @@ const Vragen = (function () {
       if (dN >= 0.1) extra += `<br>+${f(dN)} MW door ${x0.keuze ? 'deze keuze' : 'wat je dit jaar bouwt'}`;
       if (dA >= 0.1) extra += `<br>+${f(dA)} MW door wat nog in aanbouw is`;
     }
-    tip.innerHTML = `<i style="background:${kleur}"></i>${h}u · <b>${esc(l.naam)}</b>: ${f(l.w)} MW${extra}`;
-    tip.hidden = false;
-    tip.style.left = Math.min(window.innerWidth - tip.offsetWidth - 8, e.clientX + 14) + 'px';
-    tip.style.top = (e.clientY - 34) + 'px';
+    tip.innerHTML = `<i style="background:${kleur}"></i>${h}u · <b>${esc(l.naam)}</b>: ${f(l.w)}\u00a0MW${extra}`;
+    tip.hidden = false; tip.style.left = '0px';   // eerst links meten, zodat de tekst niet onnodig afbreekt
+    tip.style.left = Math.max(8, Math.min(window.innerWidth - tip.offsetWidth - 8, e.clientX + 14)) + 'px';
+    tip.style.top = Math.max(8, e.clientY - tip.offsetHeight - 10) + 'px';
   }
 
   function tikStap(x) {
