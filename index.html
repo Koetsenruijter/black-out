@@ -3318,7 +3318,7 @@ const Vragen = (function () {
     const nr = s.jaar - E.START + 1;
     const keuze = s.over ? `<span class="jk-jaar"> · ${s.reden === 'pensioen' ? 'met pensioen 🎉' : 'einde'}</span>` : nr > 1 && !s.ontslag ? `<span class="jk-jaar"> · je ${nr}e jaar als wethouder</span>` : '';
     const bouwen = fase === 'bouwen' && !s.over;
-    $('jaarkaart').innerHTML = `<button class="jk-knop" id="jk-open" title="Lees de gebeurtenis"><span class="icoon">${ICOON[g.id] || '🏛️'}</span><span class="jk-regel"><b>${esc(g.titel)}</b>${keuze}</span><span class="jk-info">ⓘ</span></button>
+    $('jaarkaart').innerHTML = `<button class="jk-knop" id="jk-open" title="Lees de gebeurtenis"><span class="icoon">${ICOON[g.id] || '🏛️'}</span><span class="jk-regel">${fase === 'nieuwjaar' && !s.over && nr > 1 && !s.ontslag ? `<b>Je ${nr}e jaar als wethouder</b>` : `<b>${esc(g.titel)}</b>${keuze}`}</span><span class="jk-info">ⓘ</span></button>
       ${s.ontslag && !s.over ? '<span class="jk-ontslag">na je ontslag</span><button class="knop licht jk-stop" id="jk-stop"><span class="lang">Bekijk rapport</span><span class="kort">Rapport</span></button>' : ''}
       ${s.over ? '<button class="knop bouwknop" id="jk-rapport">📄 Bekijk je eindrapport</button>' : ''}`;
     $('jk-open').addEventListener('click', openGebeurtenis);
@@ -3781,16 +3781,15 @@ const Vragen = (function () {
     const vast = kernTermijn.reduce((a, p) => a + p.termijn, 0);
     const gs = verwacht ? E.geldStroom(s, res) : res.geld;
     const ink = E.inkomen(s), kosten = -gs.netto;
-    const kostDelen = [['gas', gs.gasKosten], ['uranium', gs.kernKosten], ['inkoop', gs.importKosten], ['houtpellets', gs.bioKosten], ['waterstof uit het buitenland', gs.h2ImpKosten || 0], ['onderhoud', gs.onderhoud], ['CO₂-boete', gs.boete]]
-      .filter(([, v]) => v > 0.05).map(([k, v]) => `${k} ${f(v)}`).join(', ');
+    // uitleg bij de meters: steeds wat het getal is, waarmee je het vergelijkt, wat er bijkomt en wat het streepje betekent
+    const kostDelen = [['gas', gs.gasKosten], ['uranium', gs.kernKosten], ['inkoop', gs.importKosten], ['hout', gs.bioKosten], ['waterstof', gs.h2ImpKosten || 0], ['onderhoud', gs.onderhoud], ['CO₂-boete', gs.boete], ['kerncentrale', vast]]
+      .filter(([, v]) => v > 0.05).map(([k, v]) => `${k} ${f(v)}`).join(' · ');
     const geldTip = [
-      `Inkomen: +€\u00a0${f(ink)}\u00a0mln per jaar${s.extraInkomen ? ` (waarvan ${f(s.extraInkomen)} van bedrijven)` : ''}, bij het begin van elk jaar.`,
-      `Kosten dit jaar ≈ €\u00a0${f(kosten + gs.opbrengst)}\u00a0mln (${kostDelen || 'geen'}).`,
-      res.impMWh > 1 ? `Ingekocht: ${f(res.impMWh / 1000)} GWh, −€\u00a0${f(gs.importKosten)}\u00a0mln.` : 'Ingekocht: niets.',
-      res.expMWh > 1 ? `Verkocht aan het landelijke net: ${f(res.expMWh / 1000)} GWh overschot, +€\u00a0${f(gs.opbrengst)}\u00a0mln.${res.wegMWh > 1000 ? ` Nog ${f(res.wegMWh / 1000)} GWh moest je afschakelen: het net was vol.` : ''}` : 'Verkocht aan het landelijke net: niets (geen overschot).',
-      vast ? `Kerncentrale in aanbouw: −€\u00a0${f(vast)}\u00a0mln per jaar.` : '',
-      `Spaarpot maximaal 3 jaarbudgetten (€\u00a0${f(3 * ink, 0)}\u00a0mln).`,
-      `Balk: je vaste kosten (€\u00a0${f(kosten + gs.opbrengst + vast)}\u00a0mln${vast ? ', met de termijn voor de kerncentrale' : ''}) als deel van je inkomen (€\u00a0${f(ink)}\u00a0mln). Voorbij het streepje geef je meer uit dan er binnenkomt.`,
+      `Inkomen: €\u00a0${f(ink)}\u00a0mln per jaar`,
+      `Kosten: €\u00a0${f(kosten + gs.opbrengst + vast)}\u00a0mln per jaar${kostDelen ? ` (${kostDelen})` : ''}`,
+      gs.opbrengst > 0.05 ? `Verkocht overschot: +\u00a0€\u00a0${f(gs.opbrengst)}\u00a0mln` : '',
+      s.saldo > 0.8 * 3 * ink ? `Je spaart maximaal €\u00a0${f(3 * ink, 0)}\u00a0mln` : '',
+      'Streepje: kosten even groot als inkomen',
     ].filter(Boolean).join('\n');
     const kostVerh = (kosten + gs.opbrengst + vast) / Math.max(0.1, ink);
     const co2 = res.co2, verh = co2 / grens;
@@ -3803,14 +3802,14 @@ const Vragen = (function () {
     $('meters').innerHTML = `
       <div class="meter" data-tip="${esc(geldTip)}"><div class="label">Geld</div>
         <div class="waarde${rg(s.saldo) < 0 ? ' slecht' : ''}">€\u00a0${fg(s.saldo)}\u00a0mln</div>
-        <div class="balk"><div class="vul ${kostVerh > 1 ? 'slecht' : kostVerh > 0.6 ? 'warm' : ''}" style="width:${Math.min(100, kostVerh / 1.5 * 100)}%"></div><div class="grens" style="left:${100 / 1.5}%" data-tip="Hier zijn je vaste kosten even groot als je inkomen. Daarboven geef je meer uit dan er binnenkomt."></div></div>${tipRegel('geld')}</div>
-      <div class="meter" data-tip="${esc(`${verwacht ? 'Verwachte' : 'Werkelijke'} uitstoot: ${f(co2 / 1000)} kton CO₂ (${f(verh * 100, 0)} % van de grens).\nGrens ${s.jaar}: ${f(grens / 1000)} kton, volgend jaar ${f(volgGrens / 1000)} kton.\nZwart streepje: de grens. Rood streepje: ${f(M)}× de grens = game over.`)}"><div class="label">CO₂ ${verwacht ? 'verwacht' : s.jaar}</div>
+        <div class="balk"><div class="vul ${kostVerh > 1 ? 'slecht' : kostVerh > 0.6 ? 'warm' : ''}" style="width:${Math.min(100, kostVerh / 1.5 * 100)}%"></div><div class="grens" style="left:${100 / 1.5}%"></div></div>${tipRegel('geld')}</div>
+      <div class="meter" data-tip="${esc(`Uitstoot: ${f(co2 / 1000)} kton (${f(verh * 100, 0)} % van de grens)\nGrens: ${f(grens / 1000)} kton, volgend jaar ${f(volgGrens / 1000)} kton\nBoven de grens: €\u00a0${f(E.boetePrijs(s) * 1e6, 0)} boete per ton\nRood streepje: ${f(M)}\u00a0× de grens = game over`)}"><div class="label">CO₂ ${verwacht ? 'verwacht' : s.jaar}</div>
         <div class="waarde${verh > 1 ? ' slecht' : ''}">${f(co2 / 1000)} kton <span class="klein duurzaam-aandeel"><span class="stip">· </span>${duurzaamTekst(res.duurzaam)} % duurzaam</span></div>
-        <div class="balk"><div class="vul ${verh > M - 0.6 ? 'slecht' : verh > 1 ? 'warm' : ''}" style="width:${co2Vul}%"></div><div class="grens" style="left:${grensPos}%" data-tip="Grens ${s.jaar}: ${f(grens / 1000)} kton. Daarboven betaal je een CO₂-boete van € ${f(E.boetePrijs(s) * 1e6, 0)} per ton (elk jaar duurder, tot € 1.000 per ton)."></div><div class="grens" style="left:${dubbelPos}%;background:var(--rood)" data-tip="${f(M)}× de grens: ${f(M * grens / 1000)} kton. Kom je hierboven, dan grijpt de provincie in: game over."></div></div>${tipRegel('co2')}</div>
-      <div class="meter" data-tip="${esc(`Piekvraag ${f(res.piek, 0)} MW van de ${f(s.cap.net, 0)} MW die het net kan vervoeren (${f(netVerh * 100, 0)} %).${netBouw ? `\n+${netBouw} MW netverzwaring in aanbouw.` : ''}\nBoven 100 %: netcongestie. Het net kan dan niet alle huizen bedienen: black-out.`)}"><div class="label">Stroomnet</div>
+        <div class="balk"><div class="vul ${verh > M - 0.6 ? 'slecht' : verh > 1 ? 'warm' : ''}" style="width:${co2Vul}%"></div><div class="grens" style="left:${grensPos}%"></div><div class="grens" style="left:${dubbelPos}%;background:var(--rood)"></div></div>${tipRegel('co2')}</div>
+      <div class="meter" data-tip="${esc(`Piekvraag: ${f(res.piek, 0)} van de ${f(s.cap.net, 0)} MW (${f(netVerh * 100, 0)} %)${netBouw ? `\nIn aanbouw: +\u00a0${netBouw} MW` : ''}\nBoven 100 %: netcongestie, black-out`)}"><div class="label">Stroomnet</div>
         <div class="waarde${netVerh > 1 ? ' slecht' : ''}">${f(res.piek, 0)} / ${f(s.cap.net, 0)} MW</div>
         <div class="balk"><div class="vul ${netVerh > 1 ? 'slecht' : netVerh > 0.9 ? 'warm' : ''}" style="width:${Math.min(100, netVerh * 100)}%"></div></div>${tipRegel('net')}</div>
-      <div class="meter" data-tip="${esc(`Krapste uur: ${kr.dag.toLowerCase()} om ${kr.h}:00. De vraag is dan ${f(kr.vraag)} MW.\n${kr.r >= 0 ? `Je kunt dan nog ${f(kr.r)} MW extra leveren.` : `Je komt ${f(-kr.r)} MW tekort: black-out.`}\nKleiner dan ongeveer 10 % van de vraag (oranje): één tegenvaller, zoals een koude winter of een kapotte turbine, en het licht gaat uit.\nDuurzaam opgewekt: ${f(schoon * 100, 0)} %.`)}"><div class="label">Krapste uur</div>
+      <div class="meter" data-tip="${esc(`${kr.dag}, ${kr.h}:00: vraag ${f(kr.vraag)} MW\n${kr.r >= 0 ? `Je kunt nog ${f(kr.r)} MW extra leveren` : `Je komt ${f(-kr.r)} MW tekort: black-out`}\nOranje: minder dan 10 % over, één tegenvaller en het licht gaat uit`)}"><div class="label">Krapste uur</div>
         <div class="waarde${kr.r < 0 ? ' slecht' : ''}">${kr.r >= 0 ? '+' : '−'}${f(Math.abs(kr.r))} MW</div>
         <div class="balk"><div class="vul ${kr.r < 0 ? 'slecht' : kr.r < 0.1 * kr.vraag ? 'warm' : ''}" style="width:${Math.max(3, Math.min(100, kr.r / (0.4 * kr.vraag) * 100))}%"></div></div></div>`;
     // past het duurzame aandeel niet achter de uitstoot, dan wordt de tekst iets kleiner (de meters blijven even hoog)
