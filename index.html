@@ -195,7 +195,7 @@ details.how li { margin-bottom: 6px; }
 .evtitel { margin-top: 4px; font-style: italic; }
 
 /* rekenvraag */
-.vraagbeloning { font-weight: 600; font-size: 12.5px; color: var(--accent2); background: #eef6f6; border-radius: 6px; padding: 1px 7px; margin-left: 6px; white-space: nowrap; }
+.vraagbeloning { font-weight: 600; font-size: 12.5px; color: var(--accent2); background: #eef6f6; border-radius: 6px; padding: 1px 7px; margin-left: 6px; display: inline-block; }
 .voorkennis { background: #fff7e0; border-radius: 8px; padding: 6px 10px; font-size: 13.5px; margin: 4px 0 6px; }
 .vraaginvoer { display: flex; align-items: center; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
 .vraaginvoer input { font: inherit; width: 140px; padding: 7px 10px; border: 2px solid var(--lijn); border-radius: 8px; }
@@ -514,8 +514,7 @@ canvas.klikbaar { cursor: zoom-in; }
 .startkaartvak { width: 100%; aspect-ratio: 46 / 18; border-radius: 12px; overflow: hidden; margin: 0 0 6px; }
 .startkaartvak canvas { width: 100%; height: 100%; display: block; }
 
-.bv-effect tr.jaarrij td { border-top: 1px solid var(--lijn); }
-.bv-effect tr.jaarrij + tr.jaarrij td { border-top: 0; }
+.bv-effect tr.jaarkop th { border-top: 1px solid var(--lijn); padding-top: 4px; }
 .bv-noot { margin: 5px 0 0; font-size: 13px; background: #fff4df; color: #6b4300; border-radius: 8px; padding: 4px 9px; }
 .gameover-lijst { margin: 0 0 12px; padding-left: 22px; }
 
@@ -1018,7 +1017,7 @@ const Engine = (function () {
     },
     {
       id: 'elektrolyse', verborgen: true, groep: 'Opslaan', naam: 'Elektrolyser', stap: 10, eenheid: 'MW',
-      uitleg: 'Maakt van een overschot aan elektrische energie (vooral in de zomer) waterstof en vult daarmee de tank: opslag voor het seizoen. Werkt alleen als er een overschot is; de elektrolyser gaat voor op de batterij. Werkt alleen samen met een waterstofcentrale. Vanaf 2035.',
+      uitleg: 'Maakt van een overschot aan elektrische energie (vooral in de zomer) waterstof en vult daarmee de tank: opslag voor het seizoen. Werkt alleen als er een overschot is; de batterij gaat meestal voor. Werkt alleen samen met een waterstofcentrale. Vanaf 2035.',
       kosten: () => 6, bouwtijd: 2, max: () => 300, huidig: s => s.cap.elektrolyse, veld: 'elektrolyse', vanaf: 2035,
     },
     {
@@ -1537,7 +1536,7 @@ const Engine = (function () {
   }
 
   // ---------- simulatie ----------
-  function simuleerDag(s, dagId, w, h2Budget, bioBudget, h2Nood) {
+  function simuleerDag(s, dagId, w, h2Budget, bioBudget) {
     const { totaal: vraag, delen } = vraagProfiel(s, dagId);
     const c = s.cap;
     const hitte = s.hitte && dagId === 'zomer';
@@ -1550,21 +1549,28 @@ const Engine = (function () {
     const flexP = 0.15 * gemVraag * Math.max(s.vraagAandeel || 0, s.vraagsturing ? 1 : 0), flexC = flexP * 6;
     let soc = 0.5 * batC, fsoc = 0.5 * flexC;
     // hout sparen voor de piek: verdeel de dagvoorraad over de uren met het grootste tekort (afvlakken van de piek)
-    const bioMag = new Array(24).fill(0);
-    if (bioCap > 0 && bioBudget > 0) {
+    const bioMag = new Array(24).fill(0), h2Mag = new Array(24).fill(0);
+    if ((bioCap > 0 && bioBudget > 0) || (c.h2centrale > 0 && h2Budget > 0)) {
       const tekortZonder = vraag.map((D, h) => Math.max(0, Math.min(D, c.net) - ((c.zon + c.zonWater + (c.zonPark || 0)) * w.zon[h] + c.wind * w.wind[h] + c.windZee * w.zee[h] + kern)));
-      const inzet = L => tekortZonder.reduce((a, d) => a + Math.min(bioCap, Math.max(0, d - L)), 0);
-      let lo = 0, hi = Math.max(...tekortZonder);
-      if (inzet(0) <= bioBudget) hi = 0;
-      else for (let i = 0; i < 30; i++) { const m = (lo + hi) / 2; if (inzet(m) > bioBudget) lo = m; else hi = m; }
-      tekortZonder.forEach((d, h) => { bioMag[h] = Math.min(bioCap, Math.max(0, d - hi)); });
+      const scheer = (mag, vermogen, voorraad) => {
+        if (!(vermogen > 0 && voorraad > 0)) return;
+        const inzet = L => tekortZonder.reduce((a, d) => a + Math.min(vermogen, Math.max(0, d - L)), 0);
+        let lo = 0, hi = Math.max(...tekortZonder);
+        if (inzet(0) <= voorraad) hi = 0;
+        else for (let i = 0; i < 30; i++) { const m = (lo + hi) / 2; if (inzet(m) > voorraad) lo = m; else hi = m; }
+        tekortZonder.forEach((d, h) => { mag[h] = Math.min(vermogen, Math.max(0, d - hi)); tekortZonder[h] = d - mag[h]; });
+      };
+      scheer(bioMag, bioCap, bioBudget);
+      scheer(h2Mag, c.h2centrale, h2Budget);   // waterstof: ook eerst de uren met het grootste tekort, zodat er 's avonds nog iets in de tank zit
     }
+    const h2Later = new Array(25).fill(0);   // waterstof die vanaf dit uur nog gepland staat
+    for (let h = 23; h >= 0; h--) h2Later[h] = h2Later[h + 1] + h2Mag[h];
     let uit = null;
     // piekscheren: hoeveel energie moet de batterij achter de hand houden voor uren waarin gas, inkoop en opslag tekortschieten?
     let socRes = 0, piekNodig = 0, batDoel = 0, batDoelNieuw = 0;   // batDoel: wat de batterij vannacht kan leveren (eerst laden, dan pas waterstof maken)
     for (let ronde = 0; ronde < 3; ronde++) {
       const r = { uren: [] };
-      let h2over = h2Budget || 0, bioOver = bioBudget || 0, h2NoodOver = Math.min(h2Nood || 0, h2over);
+      let h2over = h2Budget || 0, bioOver = bioBudget || 0;
       for (let h = 0; h < 24; h++) {
         const D = vraag[h];
         // vraagsturing kan ook een vol net ontlasten: schuif eerst vraag weg boven de netgrens
@@ -1598,15 +1604,14 @@ const Engine = (function () {
           flex = fl0;   // vraag sturen bewaren we voor een echt tekort (zie hieronder)
           batDoelNieuw += Math.min(tek, batP);
           ontlaad = Math.min(tek, batP, Math.max(0, soc - socRes)); soc -= ontlaad; tek -= ontlaad;   // gewone lading (uit overschot)
-          h2uit = Math.min(tek, c.h2centrale, Math.max(0, h2over - h2NoodOver)); h2over -= h2uit; tek -= h2uit;   // waterstof boven de noodreserve: vervangt gas
+          h2uit = Math.min(tek, c.h2centrale, h2over, h2Mag[h] + Math.max(0, h2over - h2Later[h])); h2over -= h2uit; tek -= h2uit;   // volgens plan, plus wat er boven het plan in de tank zit
           bio = Math.min(tek, bioMag[h], bioOver); bioOver -= bio; tek -= bio;
           const impCap = c.import * (dagId === 'windstil' ? nv(s).importWindstil : 1);
           // op de windstille dag is stroom overal duur (gascentrales bepalen de prijs): eigen gas gaat dan altijd voor
           if (dagId === 'windstil' || voorrang(s).eerst === 'gas') { gas = Math.min(tek, gasCap); tek -= gas; imp = Math.min(tek, impCap); tek -= imp; }
           else { imp = Math.min(tek, impCap); tek -= imp; gas = Math.min(tek, gasCap); tek -= gas; }
-          // laatste redmiddel: de lading die voor de piek is bijgeladen
-          // noodreserve waterstof: alleen om een tekort te voorkomen
-          const nood = Math.min(tek, c.h2centrale - h2uit, h2NoodOver); h2NoodOver -= nood; h2over -= nood; h2uit += nood; tek -= nood;
+          // nog een tekort? Dan alles wat er in de tank zit, en als laatste de lading die voor de piek is bijgeladen
+          const nood = Math.min(tek, c.h2centrale - h2uit, h2over); h2over -= nood; h2uit += nood; tek -= nood;
           const piek = Math.min(tek, batP - ontlaad, socRes); socRes -= piek; soc -= piek; ontlaad += piek; tek -= piek;
           if (ronde === 0) piekNodig += Math.min(tek, batP - ontlaad);
           // vraag sturen: pas als alles is ingezet, schuift verbruik naar een ander uur
@@ -1665,6 +1670,26 @@ const Engine = (function () {
         batNodig = Math.max(0, batNodig + u.ontlaad - u.laad * P.batRendement);
         u.maxAanbod = Math.min(c.net, u.zon + u.wind + u.kern + u.ontlaad + u.h2uit + u.bio + u.imp + u.gas - u.laadPiek + u.resBat + u.resH2 + u.resBio + u.resImp + u.resGas);
       }
+      // reserve van de batterij: zou de vraag hoger zijn, dan laadt hij in ruimere uren bij en helpt hij op de krapste uren.
+      // Zoek de hoogste reserve R die hij zo de hele dag kan waarmaken.
+      if (batC > 0 && batP > 0 && !U.some(u => u.tekort > 1e-6)) {
+        const kaal = U.map(u => Math.min(c.net, u.maxAanbod - u.resBat) - u.vraag);
+        const kan = R => {
+          let extra = 0;
+          for (let ronde = 0; ronde < 2; ronde++) for (const u of U) {   // twee rondes: de nacht ervoor telt mee
+            const over = kaal[u.h] - R;
+            if (over < 0) { if (-over > batP - u.ontlaad + 1e-9 || u.vraag + R > c.net + 1e-9) return false; extra += over; if (extra < -1e-9 && ronde === 1) return false; extra = Math.max(0, extra); }
+            else extra += P.batRendement * Math.max(0, Math.min(over, batP - u.laad, u.ontlaad > 1e-9 ? 0 : Infinity, u.resGas + u.resImp + u.exp + u.weg));
+            extra = Math.min(extra, batC - u.soc);
+          }
+          return true;
+        };
+        let lo = Math.min(...kaal), hi = lo + batP;
+        if (kan(lo)) {
+          for (let i = 0; i < 25; i++) { const m = (lo + hi) / 2; if (kan(m)) lo = m; else hi = m; }
+          for (const u of U) if (kaal[u.h] + u.resBat < lo) { u.resBat = lo - kaal[u.h]; u.maxAanbod = u.vraag + lo; }
+        }
+      }
     }
     const som = k => uit.uren.reduce((a, u) => a + u[k], 0);
     let ergste = null;
@@ -1719,12 +1744,7 @@ const Engine = (function () {
       let rest = Math.max(0, h2Stock - totaal);
       for (const d of ['windstil', 'winter', 'zomer']) {
         if (!(nood[d] > 0.01) && rest < 1 && d !== 'windstil') continue;
-        dagen[d] = simuleerDag(s, d, weer[d], nood[d] + rest / gw[d], bioVan(d), nood[d]);
-        // blijkt de noodreserve niet nodig (geen tekort zonder), dan vervangt die waterstof vandaag al gas
-        if (nood[d] > 0.01) {
-          const alt = simuleerDag(s, d, weer[d], nood[d] + rest / gw[d], bioVan(d), 0);
-          if (alt.tekort <= dagen[d].tekort + 0.01) dagen[d] = alt;
-        }
+        dagen[d] = simuleerDag(s, d, weer[d], nood[d] + rest / gw[d], bioVan(d));
         rest = Math.max(0, dagen[d].uren[23].h2rest - 0) * gw[d];
       }
     } else dagen.windstil = simuleerDag(s, 'windstil', weer.windstil, 0, bioDag);
@@ -3267,7 +3287,7 @@ const Vragen = (function () {
         <div class="rekenmachine" id="rk" ${st.rkOpen ? '' : 'hidden'}><input id="rk-in" autocomplete="off" inputmode="decimal" placeholder="bijv. 1200*3,7/1000" value="${esc(st.rk || '')}"><div class="rk-uit" id="rk-uit"></div>
           <div class="rk-toetsen">${['7', '8', '9', '÷', 'C', '4', '5', '6', '×', '⌫', '1', '2', '3', '−', '(', '0', ',', '×10ⁿ', '+', ')', '^', '='].map(k => `<button type="button" data-rk="${k}">${k}</button>`).join('')}<button type="button" class="rk-gebruik" id="rk-gebruik">Gebruik als antwoord</button></div></div>
         <div class="vraagfout" id="vraag-fout"></div>
-        <div class="vraagbeloning-regel"><span class="vraagbeloning">goed antwoord: +€\u00a0${f(beloning() * (st.hulp ? 0.5 : 1))}\u00a0mln${st.hulp ? ' (met stappenplan)' : ''}${s.streak ? ` (reeks ${s.streak + 1})` : ''}</span></div>`;
+        <div class="vraagbeloning-regel"><span class="vraagbeloning">Beloning als je het goed hebt: €\u00a0${f(beloning() * (st.hulp ? 0.5 : 1))}\u00a0mln${st.hulp ? ' (met stappenplan)' : ''}${s.streak ? ` (reeks ${s.streak + 1})` : ''}</span></div>`;
     } else {
       html += `<p class="jp-tekst">${begrippen(v.tekst)}</p>`;
       if (st.status === 'goed') html += `<div class="titel goedtekst">✓ Goed! +€\u00a0${f(st.beloning)}\u00a0mln${s.streak > 1 ? ` · reeks van ${s.streak}` : ''}</div><div class="uitlegblok">${begrippen(v.uitleg)}</div>`;
@@ -3580,8 +3600,8 @@ const Vragen = (function () {
     const rij = (naam, a, b, fm) => `<tr class="jaarrij"><td>${naam}</td><td>${fm(a)}</td><td class="pijl">→</td><td><b>${fm(b)}</b></td></tr>`;
     const gasA = resBase.gasMWh / 1000, gasB = resMet.gasMWh / 1000;
     const kA = jaarKosten(base, resBase), kB = jaarKosten(met, resMet);
-    const jaar = rij('Gas per jaar', gasA, gasB, x => f(x) + ' GWh') + rij('CO₂ per jaar', resBase.co2 / 1000, resMet.co2 / 1000, x => f(x) + ' kton')
-      + rij('Kosten per jaar', kA, kB, x => '€\u00a0' + f(x) + '\u00a0mln');
+    const jaar = '<tr class="jaarkop"><th colspan="4">Per jaar</th></tr>' + rij('Gas', gasA, gasB, x => f(x) + ' GWh') + rij('CO₂', resBase.co2 / 1000, resMet.co2 / 1000, x => f(x) + ' kton')
+      + rij('Kosten', kA, kB, x => '€\u00a0' + f(x) + '\u00a0mln');
     let noot = '';
     if (id === 'aansluiting' && gelijk) noot = '<p class="bv-noot">Nu zie je nog geen effect: het geldt alleen voor huizen die er vanaf nu bij komen. Elk jaar dat de gemeente groeit, scheelt het meer piek.</p>';
     else if (gelijk && kh) {
@@ -3614,7 +3634,7 @@ const Vragen = (function () {
       o.jaarKosten ? ['🧾', `Contract: €\u00a0${f(o.jaarKosten(s))}\u00a0mln per jaar`] : null,
       o.daling ? ['📉', esc(o.daling)] : null,
     ].filter(Boolean);
-    const opslagUitleg = '<div class="bv-voorrang"><div><b>Batterij</b>: opslag voor één dag (overschot overdag → avond). Dreigt er een tekort op de piek, dan laadt hij ook bij met gas of inkoop die ’s nachts over is. <b>Waterstof</b>: opslag voor het seizoen, laadt alleen met een overschot. Overschot in de zomer → winter: eerst de windstille dagen, wat overblijft gaat naar de gewone winterdagen.</div></div>';
+    const opslagUitleg = '<div class="bv-voorrang"><div><b>Batterij</b>: opslag voor één dag (overschot overdag → avond). Dreigt er een tekort op de piek, dan laadt hij ook bij met gas of inkoop die ’s nachts over is. <b>Waterstof</b>: opslag voor het seizoen, laadt alleen met een overschot. Overschot in de zomer → winter: eerst de windstille dagen, wat overblijft gaat naar de gewone winterdagen. <b>Allebei?</b> Ze gebruiken hetzelfde overschot; de batterij gaat meestal voor, want daar komt meer van terug.</div></div>';
     const extra = (['waterstof', 'elektrolyse', 'h2centrale', 'gasOmbouw'].includes(id) ? h2Info(met, resBase, resMet) : '')
       + (['import', 'gas'].includes(id) ? voorrangHtml() : '')
       + (['bat', 'waterstof', 'gasOmbouw'].includes(id) ? opslagUitleg : '');
