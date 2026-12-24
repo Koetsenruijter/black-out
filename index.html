@@ -889,7 +889,26 @@ const Engine = (function () {
       1.6, 1.6, 1.6, 1.6, 1.5, 1.2, 0.8, 0.5, 0.4, 0.3, 0.3, 0.3]),
     nacht: normaliseer([1.8, 1.8, 1.8, 1.7, 1.5, 1.2, 0.8, 0.5, 0.6, 0.8, 0.9, 0.9,
       0.9, 0.9, 0.8, 0.6, 0.5, 0.5, 0.6, 0.8, 1.1, 1.4, 1.6, 1.8]),
+    // vrachtwagens laden na het werk, van 18 tot 6 uur
+    vracht: normaliseer([2, 2, 2, 2, 2, 2, 0.8, 0.2, 0.1, 0.1, 0.1, 0.1, 0.2, 0.1, 0.1, 0.1, 0.4, 1.2, 2, 2, 2, 2, 2, 2]),
   };
+
+  // drie grote opgaven laat in het spel, vier jaar van tevoren aangekondigd (elk vraagt iets anders)
+  const OPGAVE_VOORAF = 4;
+  const OPGAVEN = [
+    { jaar: 2060, icoon: '🏭', kort: 'de fabriek stapt over op stroom (+5 MW, dag en nacht)',
+      vooraf: 'Grote opgave in 2060', voorafTekst: 'De grootste fabriek van de gemeente stapt dan over van gas op stroom. Dat vraagt 5 MW extra, dag en nacht. Je hebt vier jaar om je voor te bereiden.',
+      kop: 'De fabriek draait op stroom', tekst: 'Vanaf nu vraagt de fabriek 5 MW extra, dag en nacht.',
+      doe: s => { s.extra.push({ naam: 'Fabriek', mw: 5, profiel: 'vlak' }); } },
+    { jaar: 2066, icoon: '🚚', kort: 'alle vrachtwagens elektrisch (+8 MW in de avond en nacht)',
+      vooraf: 'Grote opgave in 2066', voorafTekst: 'Alle vrachtwagens rijden dan elektrisch. Ze laden na het werk: 8 MW extra in de avond en nacht. Je hebt vier jaar om je voor te bereiden.',
+      kop: 'Alle vrachtwagens elektrisch', tekst: 'Vanaf nu laden ze van 18 tot 6 uur: 8 MW extra.',
+      doe: s => { s.extra.push({ naam: 'Vrachtwagens', mw: 8 / Math.max(...PROFIEL.vracht), profiel: 'vracht' }); } },
+    { jaar: 2072, icoon: '🥶', kort: 'strengere winters (8 % meer vraag op windstille, koude dagen)',
+      vooraf: 'Grote opgave in 2072', voorafTekst: 'De warme Golfstroom wordt zwakker, dus de winters worden strenger. Reken vanaf 2072 op 8 % meer vraag op windstille, koude dagen. Je hebt vier jaar om je voor te bereiden.',
+      kop: 'Strengere winters', tekst: 'Vanaf nu is de vraag op windstille, koude dagen 8 % hoger.',
+      doe: s => { s.strengeWinter = 0.08; } },
+  ];
 
   const DAGEN = [
     { id: 'zomer', naam: 'Zonnige zomerdag', kort: 'Zomerdag' },
@@ -1373,6 +1392,7 @@ const Engine = (function () {
     const plafond = 3 * inkomen(s);
     if (s.saldo > plafond) { s.afgeroomd = s.saldo - plafond; s.saldo = plafond; }
     if (s.geldVerslag && s.geldVerslag.jaar === s.jaar - 1) Object.assign(s.geldVerslag, { termijnen, inkomen: inkomen(s), afgeroomd: s.afgeroomd, eind: s.saldo });
+    for (const o of OPGAVEN) if (o.jaar === s.jaar) o.doe(s);
     // gebeurtenis
     const g = kiesGebeurtenis(s);
     s.recenteGeb = (s.recenteGeb || []).concat(g.id).slice(-3);
@@ -1534,6 +1554,7 @@ const Engine = (function () {
     // het echte jaar: de temperatuur maakt de vraag iets hoger of lager dan verwacht
     const vf = s._vraagF ? s._vraagF[dagId] : 1;
     if (vf !== 1) for (const k in delen) delen[k] = delen[k].map(v => v * vf);
+    if (s.strengeWinter && dagId === 'windstil') for (const k in delen) delen[k] = delen[k].map(v => v * (1 + s.strengeWinter));
     const totaal = delen.basis.map((b, h) => b + delen.warmte[h] + delen.auto[h] + delen.overig[h]);
     return { totaal, delen };
   }
@@ -1913,7 +1934,7 @@ const Engine = (function () {
   function start(seed, niveau) { const s = nieuwSpel(seed); s.niveau = NIVEAU[niveau] ? niveau : 'normaal'; s.saldoStart = s.saldo; s.saldo += inkomen(s) * 0.5; initGrens(s); return s; }
 
   return {
-    START, P, DAGEN, OPTIES, OPTIE, PROFIEL, GAS_VERBOD, COLLEGA_TITEL, PENSIOEN, RECORD, LEEFTIJD0, NIVEAU, nv, bouwtijd, parkOpLand, voorrang,
+    START, P, DAGEN, OPTIES, OPTIE, PROFIEL, GAS_VERBOD, OPGAVEN, OPGAVE_VOORAF, COLLEGA_TITEL, PENSIOEN, RECORD, LEEFTIJD0, NIVEAU, nv, bouwtijd, parkOpLand, voorrang,
     start, gasVrij, doorspelen, volgendJaar, naarVolgendJaar, allesKlaar, pasToe, onderhoud, kanKopen, koop, kies, kanKiezen, moetKiezen, gewicht, simuleer, speelJaar, inAanbouw, geldStroom,
     inkomen, co2Grens, boetePrijs, importCO2, rekenvraagResultaat, isVraagJaar, score, fmt, kloon, vraagProfiel, mulberry32,
   };
@@ -3190,6 +3211,12 @@ const Vragen = (function () {
     const nieuw = E.OPTIES.filter(o => o.vanaf === na.jaar && !o.verborgen).map(o => o.naam);
     if (nieuw.length) n.push(['✨', `Nieuw te bouwen: ${nieuw.join(', ')}.`]);
     if (na.jaar === E.GAS_VERBOD) n.push(['🚫', 'Vanaf nu mogen er geen nieuwe gascentrales meer bij. Ombouwen naar waterstof mag wel.']);
+    for (const o of E.OPGAVEN) {
+      const over = o.jaar - na.jaar;
+      if (over === E.OPGAVE_VOORAF) n.push([o.icoon, o.voorafTekst, o.vooraf]);
+      else if (over === 0) n.push([o.icoon, o.tekst, o.kop]);
+      else if (over > 0 && over < E.OPGAVE_VOORAF) n.push([o.icoon, `Over ${over} jaar: ${o.kort}.`]);
+    }
     const jaren = na.jaar - E.START;
     if (jaren === E.RECORD && !na.ontslag) n.push(['🏅', 'Je bent nu de langstzittende wethouder van Nederland. Het record stond op naam van Henk Wessel, die 27 jaar wethouder was in Elburg. Op het plein komt een standbeeld van je.', `${jaren} jaar wethouder!`]);   // derde veld = titel: mijlpaal, komt bovenaan het jaarvenster
     if (jaren === E.PENSIOEN - 4) n.push(['🗳️', `Je bent nu ${E.LEEFTIJD0 + jaren}. Na deze vier jaar ga je met pensioen. Houd het licht aan tot ${E.START + E.PENSIOEN}.`, 'Je laatste termijn!']);
