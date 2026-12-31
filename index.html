@@ -707,6 +707,7 @@ a.versie:hover, a.versie:focus-visible { border-color: var(--accent); }
 #grootcv:not(.kaartmodus), .rapportgrafiek { touch-action: pan-y; -webkit-tap-highlight-color: transparent; }
 @media (hover: none) { .tip { pointer-events: auto; } }
 .tip b { white-space: nowrap; }
+.catnoot { display: block; color: var(--zacht); font-size: 12px; line-height: 1.2; }
 @media (max-width: 600px) { .tip { font-size: 12px; padding: 6px 10px; min-width: 150px; max-width: 180px; } }
 </style>
 <script>try { if (localStorage.getItem('blackout-thema') === 'donker') document.documentElement.dataset.thema = 'donker'; } catch (e) { }</script>
@@ -1198,9 +1199,11 @@ const Engine = (function () {
   function kies(s, i) {
     if (!kanKiezen(s, i)) return false;
     const g = GEBEURTENISSEN.find(x => x.id === s.gebeurtenis.id);
+    const kasVoor = s.saldo;
     g.opties[i].doe(s);
+    if (s.saldo < kasVoor) s.bouwUitgaven = (s.bouwUitgaven || 0) + kasVoor - s.saldo;   // een keuze die geld kost, telt mee bij de uitgaven van dit jaar
     s.gebeurtenis.gekozen = i;
-    (s.keuzes = s.keuzes || []).push({ jaar: s.jaar, titel: g.titel, keuze: g.opties[i].label, ja: i === 0 });
+    (s.keuzes = s.keuzes || []).push({ jaar: s.jaar, titel: g.titel, keuze: g.opties[i].label, ja: i === 0, kosten: Math.max(0, kasVoor - s.saldo) });
     return true;
   }
   function moetKiezen(s) { return !!(s.gebeurtenis && s.gebeurtenis.opties && s.gebeurtenis.gekozen == null); }
@@ -1369,8 +1372,8 @@ const Engine = (function () {
     // vraag sturen: tot 15 % van de gemiddelde vraag kan tot 6 uur verschuiven (bij 4 rondes)
     const flexP = 0.15 * gem * Math.max(s.vraagAandeel || 0, s.vraagsturing ? 1 : 0);
     // op de windstille dag is stroom overal duur (gascentrales bepalen de prijs): eigen gas gaat dan altijd voor.
-    // De kleine opslag per dagsoort zorgt dat waterstof eerst gas vervangt op de windstille dagen, dan in de winter, dan in de zomer.
-    const gasEerst = dagId === 'windstil' || voorrang(s).eerst === 'gas', op = dagId === 'windstil' ? 0.02 : dagId === 'winter' ? 0.01 : 0;
+    // De kleine opslag per dagsoort (op de windstille dag groter dan het verschil tussen gas en inkoop) zorgt dat waterstof eerst gas vervangt op de windstille dagen, dan in de winter, dan in de zomer.
+    const gasEerst = dagId === 'windstil' || voorrang(s).eerst === 'gas', op = dagId === 'windstil' ? 0.06 : dagId === 'winter' ? 0.01 : 0;
     return { dagId, vraag, delen, zon, wind, kern, ren, bio, bioCap, bioBudget: bioBudget || 0, gasCap, impCap, net: c.net,
       B: c.batCap > 0 ? c.batVerm : 0, C: c.batVerm > 0 ? c.batCap : 0, H: c.h2centrale, EL: c.h2centrale > 0 ? c.elektrolyse : 0, flexP, flexC: flexP * 6,
       gasEerst, prijsGas: (gasEerst ? 0.96 : 1) + op, prijsImp: (gasEerst ? 1 : 0.96) + op, g: gewicht(s)[dagId] };
@@ -1493,6 +1496,29 @@ const Engine = (function () {
     return [0.05].concat(r.slice(1).map((v, i) => Math.sqrt(v * r[i])), [1e9]);
   }
 
+  // in een mengsel kan een uur overblijven waarin de batterij laadt terwijl er een klein tekort is: laad dan minder en lever later minder
+  function nietLadenBijTekort(r) {
+    const d = r.d, eta = P.batRendement;
+    if (!r.uit.some(u => u.tek > 1e-3 && u.laad > 1e-3)) return r;
+    const x = r.x.slice(), soc = r.soc.slice(), tek = r.uit.map(u => u.tek), h2 = r.uit.map(u => u.u.h2);
+    for (let h = 0; h < 24; h++) {
+      const brok = Math.max(0.02, Math.min(tek[h], x[h] / eta) / 25);
+      for (let n = 0; n < 60 && tek[h] > 1e-3 && x[h] > 1e-3; n++) {
+        const v = Math.min(brok, tek[h], x[h] / eta) * eta; let bj = -1, laagst = Infinity;
+        for (let k = 1, j = h; k < 24; k++) {
+          if (soc[j] < v - 1e-9) break;   // deze lading is hier al nodig
+          j = (j + 1) % 24;
+          if (x[j] <= -v + 1e-9 && tek[j] / d.vraag[j] < laagst) { laagst = tek[j] / d.vraag[j]; bj = j; }
+        }
+        if (bj < 0) break;
+        for (let j = h; j !== bj; j = (j + 1) % 24) soc[j] -= v;
+        x[h] -= v; tek[h] -= v / eta; x[bj] += v; tek[bj] += v;
+      }
+    }
+    const nw = maakDag(d, x, soc, r.fx, h2, 0), top = q => Math.max(...q.uit.map((u, h) => u.tek / d.vraag[h]));
+    return top(nw) <= Math.max(top(r), P.blackoutDrempel * 0.99) + 1e-6 ? nw : r;
+  }
+
   // het hele jaar: vind de waterstofprijs waarbij de tank precies uitkomt
   function verdeelJaar(ds, inkoop) {
     const los = w => ds.map(d => losDag(d, w)), saldo = r => r.reduce((a, x) => a + x.d.g * x.netto, 0) - inkoop;   // > 0: meer waterstof nodig dan er is
@@ -1508,7 +1534,7 @@ const Engine = (function () {
     });
     let t0 = 0, t1 = 1, best = Z;
     for (let i = 0; i < 12; i++) { const t = i ? (t0 + t1) / 2 : sZ < 0 || sA > 0 ? -sZ / (sA - sZ) : 0, r = meng(t); if (saldo(r) <= 1e-3) { t0 = t; best = r; if (i === 0 && saldo(r) > -1e-3) break; } else t1 = t; }
-    return best;
+    return best.map(nietLadenBijTekort);
   }
 
   // Hoeveel vermogen heb je op een dag nog over? Het antwoord is eerlijk: met zoveel extra vraag, de hele dag lang, blijft het licht nog net aan.
@@ -1540,16 +1566,20 @@ const Engine = (function () {
       const uren = r.uit.map((q, h) => {
         const u = q.u, tekort = q.tek + q.cong, vraag = q.D0 - q.flex;
         tank = Math.max(0, tank - u.h2); hout = Math.max(0, hout - u.bio);
-        const resGas = Math.max(0, d.gasCap - u.gas), resImp = Math.max(0, d.impCap - u.imp), resBio = Math.max(0, d.bio[h] - u.bio);
+        const resGas = Math.max(0, d.gasCap - u.gas), resImp = Math.max(0, d.impCap - u.imp), resBio0 = Math.max(0, d.bio[h] - u.bio);
         // hoeveel had er dit uur hoogstens gekund? Zonder opslag: alles wat de centrales nog over hebben. Is dat minder dan de reserve R, dan vult de opslag aan.
         const vrij = tekort > 1e-6 ? -tekort : Math.max(res.kaal[h] + q.flex, Math.max(0, res.R));
-        const gat = tekort > 1e-6 ? 0 : Math.max(0, vrij - Math.max(0, res.kaal[h] + q.flex));
-        // wie vult dat gat? Kijk in het plan voor een dag met R extra vraag: een kleine batterij kan niet de hele dag vol vermogen leveren
-        const pl = res.plan && res.plan.uit[h], resBat = pl ? Math.min(gat, pl.ontlaad) : 0, resFlex = pl ? Math.min(gat - resBat, Math.max(0, pl.flex)) : 0, resH2 = d.H > 0 ? Math.max(0, Math.min(d.H, gat - resBat - resFlex)) : 0;
+        // wie vult dat aan? Kijk in het plan voor een dag met R extra vraag: een kleine batterij kan niet de hele dag vol vermogen leveren
+        const pl = res.plan && res.plan.uit[h];
+        // wat de batterij en de waterstofcentrale nu al leveren, is geen reserve meer: dan staat er juist een andere centrale stil
+        const extra = tekort > 1e-6 ? 0 : Math.max(0, vrij - res.kaal[h] - q.flex - q.ontlaad - u.h2);
+        const resBat = pl ? Math.min(extra, Math.max(0, pl.ontlaad - q.ontlaad)) : 0, resFlex = pl ? Math.min(extra - resBat, Math.max(0, pl.flex - q.flex)) : 0, resH2 = d.H > 0 ? Math.max(0, Math.min(d.H - u.h2, extra - resBat - resFlex)) : 0;
+        const resBio = Math.max(resBio0, pl ? Math.min(d.bioCap || 0, pl.u.bio || 0) - u.bio : 0);   // met meer vraag wordt het hout anders over de dag verdeeld
+        const h2Kan = u.h2 + resH2 > 0.5 || !!(pl && pl.u.h2 > 0.5);
         if (q.tek > 1e-6) weinig += Math.min(q.tek, d.H - u.h2);
         return { h, vraag, vraagOrig: q.D0, zon: d.zon[h], wind: d.wind[h], kern: d.kern, bio: u.bio, gas: u.gas, imp: u.imp, h2uit: u.h2, h2in: q.h2in, ontlaad: q.ontlaad, laad: q.laad, laadPiek: q.laadPiek,
           flex: q.flex, exp: Math.min(q.over, d.net), weg: Math.max(0, q.over - d.net), tekort, congestie: q.cong, soc: r.soc[h], socFrac: d.C > 0 ? r.soc[h] / d.C : 0, h2rest: tank, bioRest: hout,
-          gasCap: d.gasCap, resGas, resImp, resBio, resBat, resH2, resFlex, maxAanbod: Math.max(0, vraag + vrij) };
+          gasCap: d.gasCap, resGas, resImp, resBio, resBat, resH2, resFlex, h2Kan, maxAanbod: Math.max(0, vraag + vrij) };
       });
       const som = k => uren.reduce((a, u) => a + u[k], 0);
       let ergste = null;
@@ -4016,7 +4046,7 @@ const Vragen = (function () {
     for (const u of dag.uren) {
       if (u.h2uit > 0.05) h2Gebruikt = true;
       if (u.ontlaad > 0.05) batGebruikt = true;
-      if (!h2Klaar && h2Gebruikt && (u.h2rest || 0) < 0.5 && u.resH2 < 0.5 && nodig(u) && s.cap.h2centrale > 0) { uit.push({ h: u.h, tekst: 'waterstof op', k: 'h2' }); h2Klaar = true; }
+      if (!h2Klaar && h2Gebruikt && (u.h2rest || 0) < 0.5 && !u.h2Kan && nodig(u) && s.cap.h2centrale > 0) { uit.push({ h: u.h, tekst: 'waterstof op', k: 'h2' }); h2Klaar = true; }
       if (!batKlaar && batGebruikt && u.socFrac < 0.03 && nodig(u)) { uit.push({ h: u.h, tekst: 'batterij leeg', k: 'bat' }); batKlaar = true; }
       if (u.bio > 0.05) bioGebruikt = true;
       if (!bioKlaar && bioGebruikt && (u.bioRest || 0) < 0.5 && u.tekort > 0.5) { uit.push({ h: u.h, tekst: 'hout op', k: 'bio' }); bioKlaar = true; }
@@ -4319,19 +4349,22 @@ const Vragen = (function () {
     if (h !== grootUur) { grootUur = h; tekenGroot(); }
     const u = (groot.res || huidigeRes.res).dagen[groot.id].uren[h];
     const reserve = u.maxAanbod - u.vraag;
+    // waterstof in de reserve die nu voor andere dagen gepland staat (en dus niet over is)
+    const dagen = (groot.res || huidigeRes.res).dagen, gew = E.gewicht(s);
+    const h2Elders = u.resH2 >= 0.5 && Object.keys(dagen).some(d => d !== groot.id && dagen[d].h2uit * gew[d] > 100);
     const regels = [['Vraag', u.vraag], ['Kern', u.kern], ['Wind', u.wind], ['Zon', u.zon], ['Batterij', u.ontlaad], ['Waterstof', u.h2uit], ['Biomassa', u.bio || 0], ['Inkoop', u.imp], ['Gas', u.gas]]
       .filter(([k, v]) => k === 'Vraag' || v > 0.05).map(([k, v]) => `<div><span>${k}</span><b>${f(v)} MW</b></div>`).join('');
     const extra = (u.flex > 0.05 ? `<div><span>Vraagsturing: vraag naar ander uur</span><b>−${f(u.flex)} MW</b></div>` : '')
       + (u.flex < -0.05 ? `<div><span>Vraagsturing: vraag van ander uur</span><b>+${f(-u.flex)} MW</b></div>` : '')
       + (s.cap.batCap > 0 ? `<div><span>In de batterij</span><b>${f(u.soc, 0)} MWh</b></div>` : '')
-      + (s.cap.h2centrale > 0 && groot.id === 'windstil' ? `<div><span>Waterstof in de tank</span><b>${f(u.h2rest || 0, 0)} MWh</b></div>` : '')
+      + (s.cap.h2centrale > 0 && groot.id === 'windstil' ? `<div><span>Waterstof nog voor vandaag</span><b>${f(u.h2rest || 0, 0)} MWh</b></div>` : '')
       + ((s.cap.bio || 0) > 0 && groot.id !== 'zomer' ? `<div><span>Hout over vandaag</span><b>${f(u.bioRest || 0, 0)} MWh</b></div>` : '')
       + (u.laad > 0.05 ? `<div><span>Batterij laadt</span><b>${f(u.laad)} MW</b></div>` : '')
       + (u.h2in > 0.05 ? `<div><span>Waterstof maken</span><b>${f(u.h2in)} MW</b></div>` : '')
       + (u.exp > 0.05 ? `<div><span>Verkocht aan landelijk net</span><b>${f(u.exp)} MW</b></div>` : '') + (u.weg > 0.05 ? `<div><span>${u.kern > 0 ? 'Afgeschakeld: zon en wind (de kerncentrale kan niet afschalen)' : 'Afgeschakeld: zon en wind (net vol)'}</span><b>${f(u.weg)} MW</b></div>` : '')
       + (u.tekort - (u.congestie || 0) > 0.05 ? `<div class="rood"><span>Tekort: te weinig vermogen</span><b>${f(u.tekort - (u.congestie || 0))} MW</b></div>` : '')
       + (u.congestie > 0.05 ? `<div class="rood"><span>Tekort: net vol</span><b>${f(u.congestie)} MW</b></div><div class="klein-uitleg">De vraag is groter dan de ${f(s.cap.net, 0)} MW die de kabels kunnen vervoeren. Ook met genoeg centrales gaat dan het licht uit. Oplossing: netverzwaring of besparen.</div>` : '')
-      + (u.tekort > 0.05 ? '' : `<div><span>Reserve</span><b>${f(reserve)} MW</b></div>`);
+      + (u.tekort > 0.05 ? '' : `<div><span>Reserve</span><b>${f(reserve)} MW</b></div>` + (h2Elders ? `<div class="klein-uitleg">In de reserve zit ${f(u.resH2, 0)} MW waterstof. Die vervangt nu gas op andere dagen; bij een tekort komt hij hierheen.</div>` : ''));
     tip.innerHTML = `<div class="tipkop">${String(h).padStart(2, '0')}:00–${String(h + 1).padStart(2, '0')}:00</div>${regels}${extra}`;
     tip.hidden = false;
     const vak = cv.parentElement.getBoundingClientRect();
@@ -4384,10 +4417,17 @@ const Vragen = (function () {
     const log = s.logboek || [], keuzes = s.keuzes || [], gs = s.geschiedenis || [];
     const perCat = CATEGORIE.map(([naam, kleur, ids, sl]) => ({ naam, kleur, bedrag: log.filter(l => ids.includes(l.id)).reduce((a, l) => a + l.kosten, 0),
       draai: gs.reduce((a, g) => a + ((g.draai || {})[sl] || 0), 0) }));   // bedrag = bouwen, draai = brandstof en onderhoud
+    // de kerncentrale betaal je in termijnen: tel alleen wat echt betaald is (eerste termijn bij de start, de rest per jaar; ook extra termijnen bij vertraging)
+    const kern = perCat.find(c => c.naam === 'Kerncentrale');
+    if (kern) {
+      kern.bedrag = log.filter(l => l.id === 'kern').reduce((a, l) => a + l.kosten / E.OPTIE.kern.termijnen, 0) + gs.reduce((a, g) => a + ((g.uit || {}).termijnen || 0), 0);
+      if (s.projecten.some(p => p.id === 'kern')) kern.noot = s.cap.kern > 0 ? 'deels nog in aanbouw' : 'nog in aanbouw';
+    }
+    const overig = { naam: 'Overige keuzes', kleur: '#a78b6b', bedrag: 0, draai: 0 };   // wat je bij gebeurtenissen uitgaf, zonder iets te bouwen
     for (const k of keuzes) {
-      if (!k.ja) continue;
-      if (/zonnepanelen/i.test(k.titel)) perCat[0].bedrag += 5;
-      if (/windturbine/i.test(k.titel)) perCat[1].bedrag += 2.6;
+      if (!(k.ja && /zonnepanelen|windturbine/i.test(k.titel))) { overig.bedrag += k.kosten || 0; continue; }
+      if (/zonnepanelen/i.test(k.titel)) perCat[0].bedrag += k.kosten != null ? k.kosten : 5;
+      if (/windturbine/i.test(k.titel)) perCat[1].bedrag += k.kosten != null ? k.kosten : 2.6;
     }
     const boeteTot = gs.reduce((a, g) => a + ((g.uit || {}).boete || 0), 0);
     const net = { naam: 'Netverzwaring', kleur: '#6b7280', bedrag: log.filter(l => l.id === 'net').reduce((a, l) => a + l.kosten, 0), draai: gs.reduce((a, g) => a + ((g.draai || {}).net || 0), 0) };   // apart: het net is een voorwaarde voor alles
@@ -4402,7 +4442,7 @@ const Vragen = (function () {
     for (const k of keuzes) tijdlijn.push({ jaar: k.jaar, tekst: `${k.titel}: ${k.keuze}`, soort: 'tl-keuze' });
     for (const g of gs) if (g.blackout) tijdlijn.push({ jaar: g.jaar, tekst: g.oorzaak.replace(/^Black-out /, 'Black-out '), soort: 'blackout' });
     tijdlijn.sort((a, b) => a.jaar - b.jaar || (a.soort === 'blackout') - (b.soort === 'blackout'));
-    return { perCat, totaal: totaal + net.bedrag, tijdlijn, gs, boeteTot, net };
+    return { perCat, totaal: totaal + net.bedrag, tijdlijn, gs, boeteTot, net, overig };
   }
 
   function stijlZin(perCat, totaal) {
@@ -4427,7 +4467,7 @@ const Vragen = (function () {
     const staat = s;
     const n = E.score(s);
     zetBest(n);
-    const { perCat, totaal, tijdlijn, gs, boeteTot, net } = rapportData();
+    const { perCat, totaal, tijdlijn, gs, boeteTot, overig, net } = rapportData();
     const alles = totaal + perCat.reduce((a, c) => a + c.draai, 0) + net.draai + boeteTot;
     const laatste = gs[gs.length - 1] || {};
     const nm = naam();
@@ -4464,7 +4504,7 @@ const Vragen = (function () {
       <div class="rapportkolommen">
         <div>
           <h3>Waar ging je geld naartoe?</h3>
-          ${[...perCat, net].filter(c => c.bedrag + c.draai >= .5).map(c => `<div class="catrij"><span>${c.naam}</span><div class="catbalk"><i style="width:${c.bedrag / maxCat * 100}%;background:${c.kleur}"></i><i style="width:${c.draai / maxCat * 100}%;background:${c.kleur};opacity:.4"></i></div><b>€\u00a0${f(c.bedrag + c.draai, 0)}\u00a0mln</b></div>`).join('')}
+          ${[...perCat, net, overig].filter(c => c.bedrag + c.draai >= .5).map(c => `<div class="catrij"><span>${c.naam}${c.noot ? ` <small class="catnoot">${c.noot}</small>` : ''}</span><div class="catbalk"><i style="width:${c.bedrag / maxCat * 100}%;background:${c.kleur}"></i><i style="width:${c.draai / maxCat * 100}%;background:${c.kleur};opacity:.4"></i></div><b>€\u00a0${f(c.bedrag + c.draai, 0)}\u00a0mln</b></div>`).join('')}
           ${boeteTot >= .5 ? `<div class="catrij"><span>CO₂-boete</span><div class="catbalk"><i style="width:${boeteTot / maxCat * 100}%;background:#d64545"></i></div><b>€\u00a0${f(boeteTot, 0)}\u00a0mln</b></div>` : ''}
           <div class="legenda"><span><i style="background:#8a8f93"></i>bouwen</span><span><i style="background:#8a8f93;opacity:.4"></i>brandstof en onderhoud</span></div>
 
