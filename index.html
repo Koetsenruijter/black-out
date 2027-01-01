@@ -648,6 +648,9 @@ details.how.over a { color: var(--accent2); overflow-wrap: anywhere; }
 .duurzaam-aandeel { font-weight: 500; white-space: nowrap; }
 @media (max-width: 600px) { .duurzaam-aandeel { font-size: 12px; margin-left: 3px; letter-spacing: -.1px; } .duurzaam-aandeel .stip { display: none; } }
 
+.bv-ditjaar.krap, .krapmeld { background: var(--geelvlak); color: var(--geeltekst); }
+.krapmeld { margin-top: 8px; padding: 7px 12px; border-radius: 8px; font-size: 14px; line-height: 1.35; }
+@media (max-width: 600px) { .krapmeld { font-size: 13px; } }
 .bv-ditjaar { margin: 0 18px 8px; padding: 7px 12px; border-radius: 8px; background: var(--roodvlak); color: var(--roodtekst); font-size: 14px; line-height: 1.35; }
 @media (max-width: 600px) { .bv-ditjaar { margin: 0 8px 6px; font-size: 13px; } }
 
@@ -760,7 +763,7 @@ a.versie:hover, a.versie:focus-visible { border-color: var(--accent); }
           </div>
         </div>
         <div class="kaartvak" id="kaartvak"><canvas id="kaartcv"></canvas></div>
-        <div class="dagrij" id="dagrij"></div>
+        <div class="dagrij" id="dagrij"></div><div id="krapmeld" class="krapmeld" hidden></div>
         <div class="legenda" id="leg-kaart" hidden>
           <span><i style="background:#F0997B"></i>woningen</span><span><i style="background:#378ADD"></i>zonnepanelen</span>
           <span><i style="background:#B4B2A9"></i>bedrijven</span><span><i style="background:#5F5E5A"></i>datacenter</span>
@@ -908,7 +911,7 @@ const Engine = (function () {
   const LEEFTIJD0 = 43;         // je begint op je 43e en gaat op je 68e met pensioen, net als in Uitgebreid
   const HH0 = 20000;
   // de balans van het spel op één plek
-  const BAL = { groei0: 0.03, groei1: 0.001, wp: 0.025, ev: 0.025, co2Start: 2.4, co2Eind: 0.3, boete: 1.5, boeteMax: 0.75 };
+  const BAL = { groei0: 0.03, groei1: 0.001, wp: 0.025, ev: 0.025, co2Start: 2.4, co2Eind: 0.5, boete: 1.5, boeteMax: 0.5 };
 
   const P = {
     kWhPerHH: 5000,          // huishoudens + bedrijven samen, kWh per jaar per huishouden
@@ -1537,6 +1540,23 @@ const Engine = (function () {
     return best.map(nietLadenBijTekort);
   }
 
+  // Een grote batterij pakt overschot dat anders waterstof wordt. Dreigt er een black-out, dan kijkt het spel of een deel van de batterij
+  // gebruiken het ergste tekort kleiner maakt. Zo maakt een extra batterij het ergste uur nooit erger.
+  function besteVerdeling(s, ds, inkoop) {
+    const erg = L => Math.max(...L.map(r => Math.max(...r.uit.map(u => u.tek + u.cong))));
+    const mist = L => L.some(r => r.uit.some(u => u.tek + u.cong > P.blackoutDrempel * u.D0));
+    let L = verdeelJaar(ds, inkoop);
+    const B = ds[0].B, C = ds[0].C;
+    if (!(B > 0 && C > 0 && ds[0].H > 0) || !mist(L)) return L;
+    let e = erg(L);
+    for (let b = B - 5, n = 0; n < 60 && b > -5; b -= 5, n++) {
+      const k = Math.max(0, b) / B, K = verdeelJaar(ds.map(d => Object.assign({}, d, { B: B * k, C: C * k })), inkoop), v = erg(K);
+
+      if (v < e - 1e-3) { e = v; L = K.map((r, i) => Object.assign(r, { d: ds[i] })); }
+    }
+    return L;
+  }
+
   // Hoeveel vermogen heb je op een dag nog over? Het antwoord is eerlijk: met zoveel extra vraag, de hele dag lang, blijft het licht nog net aan.
   const W_LICHT = 5;   // waterstof alleen gebruiken als het echt nodig is
   function reserveDag(d, budget) {
@@ -1553,7 +1573,7 @@ const Engine = (function () {
   // alles bij elkaar: de drie typedagen met per uur wat elke bron doet
   function maakDagen(s, weer, bioDag) {
     const ds = DAG_IDS.map(id => dagGegevens(s, id, weer[id], id === 'zomer' ? 0 : bioDag)), inkoop = (s.cap.h2imp || 0) * 1000;
-    const L = verdeelJaar(ds, inkoop), heeftH2 = ds[0].H > 0;
+    const L = besteVerdeling(s, ds, inkoop), heeftH2 = ds[0].H > 0;
     const licht = heeftH2 ? ds.map(d => losDag(d, W_LICHT)) : null;   // hoeveel waterstof is er minimaal nodig om het licht aan te houden?
     const gemaakt = heeftH2 ? L.reduce((a, r) => a + r.d.g * RHO * r.h2in, 0) + inkoop : 0, gebruikt = L.reduce((a, r) => a + r.d.g * r.h2, 0), over = Math.max(0, gemaakt - gebruikt);
     const h2 = { gemaakt, tekort: 0, co2: 0, teWeinig: 0 }, dagen = {};
@@ -3418,7 +3438,7 @@ const Vragen = (function () {
   }
   function krapste(dag) { let k = null; for (const u of dag.uren) { const r = u.maxAanbod - u.vraag; if (!k || r < k.r) k = { r, h: u.h }; } return k; }
   const resTxt = r => r < -0.05 ? `${f(-r)} MW tekort` : `+${f(Math.max(0, r), r < 10 ? 1 : 0)} MW`;
-  const resKl = r => r < -0.05 ? 'rood' : r < 3 ? 'oranje' : 'groen';
+  const resKl = r => r < -0.05 ? 'rood' : r < 0.1 * (huidigeRes ? huidigeRes.res.piek : 30) ? 'oranje' : 'groen';   // oranje: minder dan 10 % over
   // batterij: tip als vermogen en capaciteit scheef verdeeld zijn (t = E / P)
   // geld op één decimaal; een tekort van minder dan € 0,1 mln telt op het scherm als 0
   const rg = x => x < 0 && x > -0.1 + 1e-9 ? 0 : x;
@@ -3441,11 +3461,21 @@ const Vragen = (function () {
     return '';
   }
   const gwh = x => x > 0 && x < 100 ? '0,1' : f(x / 1000);
+  // krap: geen tekort, maar minder dan 10 % over op het krapste uur
+  function krapTekst(res) {
+    let k = null;
+    for (const d of E.DAGEN) for (const u of res.dagen[d.id].uren) { const r = u.maxAanbod - u.vraag; if (!k || r < k.r) k = { r, u, d }; }
+    if (!k || k.r < -0.05 || k.r >= 0.1 * k.u.vraag) return '';
+    const dag = { zomer: 'zomerdag', winter: 'winterdag', windstil: 'windstille dag' }[k.d.id];
+    return `⚠️ <b>Krap:</b> maar ${f(Math.max(0, k.r))} MW over op de ${dag} om ${k.u.h} uur. Als het weer ongunstiger uitvalt dan de voorspelling, kan het licht uitgaan.`;
+  }
   function ditJaarWaarschuwing() {
     voorvertoning(null);
     const res = bvCache.ditJaar; let k = null;
     for (const d of E.DAGEN) for (const u of res.dagen[d.id].uren) { const r = u.maxAanbod - u.vraag; if (!k || r < k.r) k = { r, h: u.h, d, vol: u.congestie > 0.05, u }; }
     const el = $('bv-ditjaar');
+    const kr = krapTekst(res); el.classList.toggle('krap', !!kr);
+    if (kr) { el.innerHTML = kr; el.hidden = false; return; }
     if (!k || k.r >= -0.05) { el.hidden = true; return; }
     const dag = { zomer: 'zomerdag', winter: 'winterdag', windstil: 'windstille dag' }[k.d.id] || k.d.kort.toLowerCase();
     el.innerHTML = `⚡ <b>Dit jaar (${s.jaar}) dreigt nog een black-out:</b> ${f(-k.r)} MW tekort op de ${dag} om ${k.h} uur. ${h2Reden(res, k)}${k.vol ? 'Het net is dan vol, en netverzwaring duurt 2 jaar. Alleen besparen helpt meteen.' : `Meteen klaar zijn: zonnepanelen, batterij en besparen.`}`;
@@ -3751,6 +3781,7 @@ const Vragen = (function () {
     $('wk-kaart').classList.toggle('aan', kaart);
     $('wk-dagen').classList.toggle('aan', !kaart);
     $('kaartvak').hidden = !kaart; $('dagrij').hidden = kaart;
+    const kr = krapTekst(huidigeRes.res); $('krapmeld').innerHTML = kr; $('krapmeld').hidden = !kr;
     $('hint-dagen').hidden = kaart;
     $('hint-dagen').textContent = kaart ? '' : matchMedia('(hover: none)').matches ? 'Tik op een grafiek om hem te vergroten. Tik daar op een uur voor de getallen.' : 'Beweeg over een kleur om te zien wat het is · klik om te vergroten';
     const { verwacht } = huidigeRes;
